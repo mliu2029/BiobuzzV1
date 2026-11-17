@@ -11,8 +11,8 @@ import dev.nextftc.units.Units;
 /** Owns the feeding rollers and blocker; the shooter flywheel runs independently. */
 @Configurable
 public class Transfer implements Mechanism {
-    public static volatile double openPosition = 0.13;
-    public static volatile double blockedPosition = 0.7;
+    public static volatile double openPosition = 0.45;
+    public static volatile double blockedPosition = 0.1;
     public static volatile boolean servoFreeMode = false;
     /** Positive reverse-hold magnitude; the current default encoder scale makes this ticks/s. */
     public static volatile double closedReverseVelocity = 500;
