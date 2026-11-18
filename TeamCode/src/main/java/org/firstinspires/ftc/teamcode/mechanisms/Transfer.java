@@ -12,7 +12,7 @@ import dev.nextftc.units.Units;
 @Configurable
 public class Transfer implements Mechanism {
     public static volatile double openPosition = 0.45;
-    public static volatile double blockedPosition = 0.25;
+    public static volatile double blockedPosition = 0.3;
     public static volatile boolean servoFreeMode = false;
     /** Positive reverse-hold magnitude; the current default encoder scale makes this ticks/s. */
     public static volatile double closedReverseVelocity = 500;
