@@ -11,8 +11,6 @@ public final class TurretConfig {
     // goBILDA 1620 RPM Yellow Jacket: 28 counts/motor rev, exact internal ratio 1 + 46/17.
     // Existing external gearing: 24T motor gear driving the 90T turret gear.
     public static double ticksPerDegree = 28.0 * (1.0 + 46.0 / 17.0) * (90.0 / 24.0) / 360.0;
-    public static double minDegrees = -70;
-    public static double maxDegrees = 70;
     public static double p = 0.01;
     public static double i = 0;
     public static double d = 0.001;
@@ -30,8 +28,6 @@ public final class TurretConfig {
     public static double[] blueFarTx = {0, 0, 0, 0}; // 42..45
     // Normally a tag to the camera's right requires clockwise (negative CCW) motion.
     public static double txToCcwSign = -1;
-    // Camera-only aiming can acquire visible tags without an odometry handoff window.
-    public static double acquireDegrees = 90;
     public static double maxFrameAgeMs = 100;
 
     public static double desiredTx(HiveTarget target, int tagId) {

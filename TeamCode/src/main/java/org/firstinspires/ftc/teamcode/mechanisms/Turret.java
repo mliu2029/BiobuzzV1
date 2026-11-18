@@ -36,6 +36,7 @@ public class Turret implements Mechanism {
     private int encoderZeroTicks;
     private double targetDegrees = Double.NaN;
     private double fixedDegrees = Double.NaN;
+    private double holdDegrees = Double.NaN;
     private double visionTimestamp = Double.NaN;
     private double visionDegrees = Double.NaN;
     private int visionTagId = -1;
@@ -60,6 +61,7 @@ public class Turret implements Mechanism {
         manualControl = false;
         manualDirection = 0;
         fixedDegrees = Double.NaN;
+        holdDegrees = getDegrees();
         targetDegrees = Double.NaN;
         enabled = true;
         mode = "LIMELIGHT ONLY: WAITING";
@@ -92,7 +94,7 @@ public class Turret implements Mechanism {
      * Waits until within toleranceDegrees (or cancelled) so an autonomous sequence can continue.
      * Uses getDegrees()'s reference, including the starting angle passed to initialize().
      * aimTurret resumes automatic aiming.
-     * Requires initialized hardware and calibrated limits; invalid targets are rejected.
+     * Requires initialized hardware and calibrated encoder/control settings; targets must be finite.
      */
     public Command moveToDegrees(double degrees) {
         if (!Double.isFinite(degrees)) {
@@ -104,9 +106,6 @@ public class Turret implements Mechanism {
                     stopImmediately();
                     if (turret == null || !calibrated()) {
                         throw new IllegalStateException("Initialize and calibrate the turret before moving it");
-                    }
-                    if (degrees < TurretConfig.minDegrees || degrees > TurretConfig.maxDegrees) {
-                        throw new IllegalArgumentException("Turret angle is outside the configured limits: " + degrees);
                     }
                     fixedDegrees = degrees;
                     targetDegrees = degrees;
@@ -145,6 +144,7 @@ public class Turret implements Mechanism {
         mode = "OFF";
         targetDegrees = Double.NaN;
         fixedDegrees = Double.NaN;
+        holdDegrees = Double.NaN;
         clearVision();
         resetVisionDiagnostics("Auto aim off");
         pid.reset();
@@ -180,9 +180,7 @@ public class Turret implements Mechanism {
                     ? manualDirection * Math.max(0, Math.min(TurretConfig.maxPower,
                             TurretConfig.manualPower)) * Math.signum(TurretConfig.ticksPerDegree)
                     : 0;
-            if (!Double.isFinite(current)
-                    || (current <= TurretConfig.minDegrees && power * TurretConfig.ticksPerDegree < 0)
-                    || (current >= TurretConfig.maxDegrees && power * TurretConfig.ticksPerDegree > 0)) {
+            if (!Double.isFinite(current)) {
                 power = 0;
             }
             applyPower(power);
@@ -198,14 +196,22 @@ public class Turret implements Mechanism {
         double current = getDegrees();
         if (Double.isFinite(fixedDegrees)) {
             // Fixed angles stay relative to the chassis, even as the robot drives.
-            if (fixedDegrees >= TurretConfig.minDegrees && fixedDegrees <= TurretConfig.maxDegrees) {
-                targetDegrees = fixedDegrees;
-            }
+            targetDegrees = fixedDegrees;
             mode = "POSITION";
             visionStatus = "Fixed angle command; auto aim inactive";
         } else {
             mode = "LIMELIGHT ONLY: WAITING";
             updateVision(current);
+            if (Double.isFinite(targetDegrees)) {
+                holdDegrees = targetDegrees;
+            } else {
+                // Hold the last aim angle relative to the chassis until vision returns.
+                // Before the first usable frame, hold the angle where aiming started.
+                if (!Double.isFinite(holdDegrees)) holdDegrees = current;
+                targetDegrees = holdDegrees;
+                mode = "LIMELIGHT ONLY: HOLDING";
+                visionStatus += "; holding angle";
+            }
         }
         if (!Double.isFinite(targetDegrees)) {
             clearVision();
@@ -213,12 +219,7 @@ public class Turret implements Mechanism {
             applyPower(0);
             return;
         }
-        double output = calculatePower(targetDegrees - current);
-        if ((current <= TurretConfig.minDegrees && output * TurretConfig.ticksPerDegree < 0)
-                || (current >= TurretConfig.maxDegrees && output * TurretConfig.ticksPerDegree > 0)) {
-            output = 0;
-        }
-        applyPower(output);
+        applyPower(calculatePower(targetDegrees - current));
     }
 
     double calculatePower(double error) {
@@ -258,8 +259,7 @@ public class Turret implements Mechanism {
             clearVision();
             return;
         }
-        double acquireDegrees = TurretConfig.acquireDegrees;
-        selectVisibleHive(result, age, acquireDegrees);
+        selectVisibleHive(result, age);
         double firstError = Double.NaN;
         double secondError = Double.NaN;
         int matching = 0;
@@ -274,7 +274,7 @@ public class Turret implements Mechanism {
             }
             if (!Calculations.usableVision(target, id,
                     result.getPipelineIndex(), TurretConfig.pipeline, age,
-                    TurretConfig.maxFrameAgeMs, txError, acquireDegrees)) continue;
+                    TurretConfig.maxFrameAgeMs, txError)) continue;
             if (id == target.firstAimTagId) firstError = txError;
             else secondError = txError;
         }
@@ -291,19 +291,16 @@ public class Turret implements Mechanism {
                 visionStatus = "No middle tags for " + target + "; expected "
                         + target.firstAimTagId + " or " + target.secondAimTagId;
             } else {
-                visionStatus = "Invalid tx/offset or outside acquisition window: "
-                        + acquireDegrees + " deg";
+                visionStatus = "Invalid tx/offset";
             }
-            clearVision(); // Without a usable camera target, periodic() stops the motor.
+            clearVision(); // periodic() holds the last aim angle until a usable target returns.
             return;
         }
 
         double selectedError = selectedId == target.firstAimTagId ? firstError : secondError;
         if (result.getTimestamp() != visionTimestamp || selectedId != visionTagId) {
             visionTimestamp = result.getTimestamp();
-            visionDegrees = Calculations.reachableAngle(
-                    current + TurretConfig.txToCcwSign * selectedError, current,
-                    TurretConfig.minDegrees, TurretConfig.maxDegrees);
+            visionDegrees = current + TurretConfig.txToCcwSign * selectedError;
         }
         // Repeated reads of one frame hold its setpoint; they do not add tx again.
         if (Double.isFinite(visionDegrees)) {
@@ -312,12 +309,12 @@ public class Turret implements Mechanism {
             mode = "LIMELIGHT ONLY";
             visionStatus = "Tracking tag " + visionTagId;
         } else {
-            visionStatus = "Vision target outside turret limits / invalid correction";
+            visionStatus = "Invalid vision correction";
             clearVision();
         }
     }
 
-    private void selectVisibleHive(LLResult result, double age, double acquireDegrees) {
+    private void selectVisibleHive(LLResult result, double age) {
         boolean closeUsable = false;
         boolean farUsable = false;
         for (LLResultTypes.FiducialResult tag : result.getFiducialResults()) {
@@ -328,7 +325,7 @@ public class Turret implements Mechanism {
             double error = tag.getTargetXDegrees() - TurretConfig.desiredTx(observed, id);
             if (!Calculations.usableVision(observed, id, result.getPipelineIndex(),
                     TurretConfig.pipeline, age, TurretConfig.maxFrameAgeMs,
-                    error, acquireDegrees)) continue;
+                    error)) continue;
             if (observed == alliance.close) closeUsable = true;
             else farUsable = true;
         }
@@ -343,12 +340,11 @@ public class Turret implements Mechanism {
     }
 
     private boolean calibrated() {
-        double[] values = {TurretConfig.ticksPerDegree, TurretConfig.minDegrees,
-                TurretConfig.maxDegrees, TurretConfig.p, TurretConfig.i, TurretConfig.d,
+        double[] values = {TurretConfig.ticksPerDegree, TurretConfig.p,
+                TurretConfig.i, TurretConfig.d,
                 TurretConfig.staticPower, TurretConfig.maxPower, TurretConfig.toleranceDegrees};
         for (double value : values) if (!Double.isFinite(value)) return false;
-        return TurretConfig.ticksPerDegree != 0 && TurretConfig.minDegrees < 0
-                && TurretConfig.maxDegrees > 0 && TurretConfig.p >= 0
+        return TurretConfig.ticksPerDegree != 0 && TurretConfig.p >= 0
                 && TurretConfig.i >= 0 && TurretConfig.d >= 0 && TurretConfig.staticPower >= 0
                 && TurretConfig.maxPower > 0 && TurretConfig.maxPower <= 1
                 && TurretConfig.toleranceDegrees >= 0;
