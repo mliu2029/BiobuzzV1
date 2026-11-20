@@ -8,7 +8,6 @@ import dev.nextftc.robot.opmode.NextOpMode;
 import dev.nextftc.robot.opmode.NextTeleop;
 import java.util.Locale;
 import org.firstinspires.ftc.teamcode.Robot;
-import org.firstinspires.ftc.teamcode.mechanisms.Intake;
 import org.firstinspires.ftc.teamcode.mechanisms.Shooter;
 import org.firstinspires.ftc.teamcode.mechanisms.Transfer;
 
@@ -25,11 +24,6 @@ public class VelocityPidTuning extends NextOpMode {
     public static volatile double rollerD = Transfer.DEFAULT_ROLLER_D;
     public static volatile double rollerF = Transfer.DEFAULT_ROLLER_F;
     public static volatile double rollerTargetVelocity = Transfer.DEFAULT_ROLLER_TARGET_VELOCITY;
-    public static volatile double intakeP = Intake.DEFAULT_P;
-    public static volatile double intakeI = Intake.DEFAULT_I;
-    public static volatile double intakeD = Intake.DEFAULT_D;
-    public static volatile double intakeF = Intake.DEFAULT_F;
-    public static volatile double intakeTargetVelocity = Intake.DEFAULT_TARGET_VELOCITY;
     public static volatile boolean runIntake = false;
     public static volatile boolean openTransfer = false;
 
@@ -62,8 +56,7 @@ public class VelocityPidTuning extends NextOpMode {
         robot.Transfer().setRollerPIDFCoefficients(rollerP, rollerI, rollerD, rollerF);
         robot.Transfer().setRollerVelocity(rollerTargetVelocity);
 
-        robot.Intake().setPIDFCoefficients(intakeP, intakeI, intakeD, intakeF);
-        robot.Intake().setVelocity(runIntake ? intakeTargetVelocity : 0);
+        robot.Intake().setPower(runIntake ? 1.0 : 0.0);
         if (openTransfer) {
             robot.Transfer().openImmediately();
         } else {
@@ -77,7 +70,6 @@ public class VelocityPidTuning extends NextOpMode {
         panelsTelemetry.addData("Roller Velocity (rad/s)", robot.Transfer().getRollerVelocity());
         panelsTelemetry.addData("Flywheel Power", robot.Shooter().getFlywheelPower());
         panelsTelemetry.addData("Roller Power", robot.Transfer().getRollerPower());
-        panelsTelemetry.addData("Intake Target Velocity (rad/s)", robot.Intake().getTargetVelocity());
         panelsTelemetry.addData("Intake Velocity (rad/s)", robot.Intake().getVelocity());
         panelsTelemetry.addData("Intake Power", robot.Intake().getPower());
         panelsTelemetry.addData("Transfer", robot.Transfer().getStatus());
@@ -88,9 +80,6 @@ public class VelocityPidTuning extends NextOpMode {
         panelsTelemetry.addLine(String.format(Locale.US,
                 "Roller PIDF | P: %.5f, I: %.5f, D: %.5f, F: %.5f",
                 rollerP, rollerI, rollerD, rollerF));
-        panelsTelemetry.addLine(String.format(Locale.US,
-                "Intake PIDF | P: %.5f, I: %.5f, D: %.5f, F: %.5f",
-                intakeP, intakeI, intakeD, intakeF));
         panelsTelemetry.update(telemetry);
     }
 

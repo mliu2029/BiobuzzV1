@@ -14,11 +14,14 @@ import org.firstinspires.ftc.teamcode.pedro.Constants;
 
 public class Drivetrain implements Mechanism {
     private static final double PATH_TIMEOUT_MS = 5000;
+    private static final double TRAINING_WHEELS_POWER = 0.5;
 
     public Drivetrain() { }
     private Follower follower;
+    private boolean trainingWheelsEnabled;
 
     public void initialize(HardwareMap hardwareMap) {
+        trainingWheelsEnabled = false;
         follower = Constants.create(hardwareMap);
         stopImmediately();
     }
@@ -27,10 +30,25 @@ public class Drivetrain implements Mechanism {
         return follower;
     }
 
+    public void setTrainingWheelsEnabled(boolean enabled) {
+        trainingWheelsEnabled = enabled;
+    }
+
+    public boolean isTrainingWheelsEnabled() {
+        return trainingWheelsEnabled;
+    }
+
     public Command drive(Gamepad gamepad) {
         return infinite(() -> {
-            follower.manual(-gamepad.right_stick_y, -gamepad.right_stick_x,
-                    -gamepad.left_stick_x * 0.75);
+            double forward = -gamepad.right_stick_y;
+            double strafe = -gamepad.right_stick_x;
+            double turn = -gamepad.left_stick_x * 0.75;
+            // Normalize before scaling so combined inputs cannot exceed 50% wheel power.
+            double scale = trainingWheelsEnabled
+                    ? TRAINING_WHEELS_POWER / Math.max(1,
+                            Math.abs(forward) + Math.abs(strafe) + Math.abs(turn))
+                    : 1;
+            follower.manual(forward * scale, strafe * scale, turn * scale);
             follower.update();
         })
                 .setEnd(condition -> stopImmediately());

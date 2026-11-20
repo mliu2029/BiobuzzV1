@@ -8,13 +8,11 @@ import dev.nextftc.hardware.actuators.NextServo;
 import dev.nextftc.robot.Mechanism;
 import dev.nextftc.units.Units;
 
-/** Owns the feeding rollers and blocker; the shooter flywheel runs independently. */
 @Configurable
 public class Transfer implements Mechanism {
     public static volatile double openPosition = 0.45;
-    public static volatile double blockedPosition = 0.3;
+    public static volatile double blockedPosition = 0.2;
     public static volatile boolean servoFreeMode = false;
-    /** Positive reverse-hold magnitude; the current default encoder scale makes this ticks/s. */
     public static volatile double closedReverseVelocity = 500;
 
     public static final double DEFAULT_ROLLER_P = 0.0001;

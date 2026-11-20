@@ -12,7 +12,6 @@ import dev.nextftc.robot.triggers.CommandGamepad;
 import org.firstinspires.ftc.teamcode.data.OpModeStorage;
 import org.firstinspires.ftc.teamcode.Robot;
 import org.firstinspires.ftc.teamcode.data.Alliance;
-import org.firstinspires.ftc.teamcode.data.TurretConfig;
 import org.firstinspires.ftc.teamcode.mechanisms.Shooter;
 import org.firstinspires.ftc.teamcode.mechanisms.Transfer;
 import java.util.Locale;
@@ -20,7 +19,7 @@ import java.util.List;
 
 /** Shared main TeleOp for red and blue, with driving and Limelight turret aiming. */
 @Configurable
-public abstract class BioBuzzTurretTeleop extends NextOpMode {
+public abstract class baseTeleop extends NextOpMode {
     private static final int TELEMETRY_INTERVAL_MS = 200;
     public static volatile double p = Shooter.DEFAULT_P;
     public static volatile double i = Shooter.DEFAULT_I;
@@ -33,6 +32,7 @@ public abstract class BioBuzzTurretTeleop extends NextOpMode {
 
     private final Robot robot;
     private final Alliance alliance;
+    private final boolean trainingWheels;
     private boolean started;
     private final TelemetryManager panelsTelemetry =
         PanelsTelemetry.INSTANCE.getTelemetry();
@@ -45,10 +45,15 @@ public abstract class BioBuzzTurretTeleop extends NextOpMode {
     private double peakLoopMs;
     private double minimumVoltage = Double.NaN;
 
-    protected BioBuzzTurretTeleop(Robot robot, Alliance alliance) {
+    protected baseTeleop(Robot robot, Alliance alliance) {
+        this(robot, alliance, false);
+    }
+
+    protected baseTeleop(Robot robot, Alliance alliance, boolean trainingWheels) {
         super(robot, BulkReadHook.INSTANCE);
         this.robot = robot;
         this.alliance = alliance;
+        this.trainingWheels = trainingWheels;
         resetMechanismControls();
         robot.prepareForInit(hardwareMap);
         voltageSensors = hardwareMap.getAll(VoltageSensor.class);
@@ -112,6 +117,7 @@ public abstract class BioBuzzTurretTeleop extends NextOpMode {
         if (!telemetryDue(System.nanoTime())) return;
         telemetry.addData("Status", "INIT");
         telemetry.addData("Alliance", alliance);
+        telemetry.addLine("hmmmmmmmmmmmm");
         telemetry.update();
     }
 
@@ -119,6 +125,7 @@ public abstract class BioBuzzTurretTeleop extends NextOpMode {
     public void start() {
         telemetry.clearAll();
         robot.initialize(hardwareMap);
+        robot.Drivetrain().setTrainingWheelsEnabled(trainingWheels);
         shooterPresetVelocity = robot.Shooter().getTargetVelocity();
         runIntake = false;
         reverseIntake = false;
@@ -184,33 +191,35 @@ public abstract class BioBuzzTurretTeleop extends NextOpMode {
         double turretTarget = robot.Turret().getTargetDegrees();
         int selectedTag = robot.Turret().getVisionTagId();
         addDriverData("Alliance", alliance);
-        addDriverData("Battery (V now / min)", oneDecimal(voltage) + " / " + oneDecimal(minimumVoltage));
-        addDriverData("Loop (ms avg / peak)", String.format(Locale.US, "%.1f / %.1f",
-                loopSamples == 0 ? 0 : loopTotalMs / loopSamples, peakLoopMs));
-        loopTotalMs = 0;
-        loopSamples = 0;
-        addDriverData("Aim", robot.Turret().getMode()
-                + (robot.Turret().isAligned() ? " | ALIGNED" : " | NOT ALIGNED"));
-        addDriverData("Vision", robot.Turret().getVisionStatus());
-        addDriverData("Tags (seen / tracking)", robot.Turret().getVisionTags()
-                + " / " + (selectedTag < 0 ? "none" : selectedTag));
-        addDriverData("Camera (pipeline / expected; age)", robot.Turret().getVisionPipeline()
-                + " / " + TurretConfig.pipeline + "; "
-                + oneDecimal(robot.Turret().getVisionFrameAgeMs()) + " ms");
-        addDriverData("Turret (deg actual / target / error)", oneDecimal(turretDegrees)
-                + " / " + oneDecimal(turretTarget) + " / " + oneDecimal(turretTarget - turretDegrees));
-        addDriverData("Turret (cmd / encoder)", String.format(Locale.US, "%.0f%% / %d ticks",
-                robot.Turret().getPower() * 100, robot.Turret().getEncoderTicks()));
-        addDriverData("Shooter (ticks/s actual / target)", String.format(Locale.US, "%.0f / %.0f",
-                robot.Shooter().getFlywheelVelocity(), robot.Shooter().getTargetVelocity()));
-        addDriverData("Shooter (control / cmd)", robot.Shooter().getControlStatus()
-                + String.format(Locale.US, " / %.0f%%", robot.Shooter().getFlywheelPower() * 100));
-        addDriverData("Intake (state / cmd)", (runIntake ? (reverseIntake ? "Reverse" : "On") : "Off")
-                + String.format(Locale.US, " / %.0f%%", robot.Intake().getPower() * 100));
-        addDriverData("Transfer", robot.Transfer().getStatus());
-        addDriverData("Rollers (ticks/s actual / target; cmd)", String.format(Locale.US, "%.0f / %.0f; %.0f%%",
-                robot.Transfer().getRollerVelocity(), robot.Transfer().getCommandedRollerVelocity(),
-                robot.Transfer().getRollerPower() * 100));
+//        addDriverData("Drive mode", robot.Drivetrain().isTrainingWheelsEnabled()
+//                ? "Training wheels | 50% drive power" : "Normal");
+//        addDriverData("Battery (V now / min)", oneDecimal(voltage) + " / " + oneDecimal(minimumVoltage));
+//        addDriverData("Loop (ms avg / peak)", String.format(Locale.US, "%.1f / %.1f",
+//                loopSamples == 0 ? 0 : loopTotalMs / loopSamples, peakLoopMs));
+//        loopTotalMs = 0;
+//        loopSamples = 0;
+//        addDriverData("Aim", robot.Turret().getMode()
+//                + (robot.Turret().isAligned() ? " | ALIGNED" : " | NOT ALIGNED"));
+//        addDriverData("Vision", robot.Turret().getVisionStatus());
+//        addDriverData("Tags (seen / tracking)", robot.Turret().getVisionTags()
+//                + " / " + (selectedTag < 0 ? "none" : selectedTag));
+//        addDriverData("Camera (pipeline / expected; age)", robot.Turret().getVisionPipeline()
+//                + " / " + TurretConfig.pipeline + "; "
+//                + oneDecimal(robot.Turret().getVisionFrameAgeMs()) + " ms");
+//        addDriverData("Turret (deg actual / target / error)", oneDecimal(turretDegrees)
+//                + " / " + oneDecimal(turretTarget) + " / " + oneDecimal(turretTarget - turretDegrees));
+//        addDriverData("Turret (cmd / encoder)", String.format(Locale.US, "%.0f%% / %d ticks",
+//                robot.Turret().getPower() * 100, robot.Turret().getEncoderTicks()));
+//        addDriverData("Shooter (ticks/s actual / target)", String.format(Locale.US, "%.0f / %.0f",
+//                robot.Shooter().getFlywheelVelocity(), robot.Shooter().getTargetVelocity()));
+//        addDriverData("Shooter (control / cmd)", robot.Shooter().getControlStatus()
+//                + String.format(Locale.US, " / %.0f%%", robot.Shooter().getFlywheelPower() * 100));
+//        addDriverData("Intake (state / cmd)", (runIntake ? (reverseIntake ? "Reverse" : "On") : "Off")
+//                + String.format(Locale.US, " / %.0f%%", robot.Intake().getPower() * 100));
+//        addDriverData("Transfer", robot.Transfer().getStatus());
+//        addDriverData("Rollers (ticks/s actual / target; cmd)", String.format(Locale.US, "%.0f / %.0f; %.0f%%",
+//                robot.Transfer().getRollerVelocity(), robot.Transfer().getCommandedRollerVelocity(),
+//                robot.Transfer().getRollerPower() * 100));
         panelsTelemetry.update();
         telemetry.update();
     }
