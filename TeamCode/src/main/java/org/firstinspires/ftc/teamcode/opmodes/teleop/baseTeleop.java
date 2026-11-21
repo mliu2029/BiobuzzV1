@@ -80,7 +80,7 @@ public abstract class baseTeleop extends NextOpMode {
         driver.dpadLeft().onTrue(Commands.instant(() -> adjustVelocity(-25)));
         driver.rightBumper().onTrue(Commands.instant(() -> openTransfer = true));
         driver.rightBumper().onFalse(Commands.instant(() -> openTransfer = false));
-
+        driver.triangle().onTrue(robot.Ramp().toggle);
         CommandGamepad driver2 = new CommandGamepad(gamepad2);
         driver2.triangle().onTrue(Commands.instant(() -> runIntake = false));
         driver2.square().onTrue(Commands.instant(robot.Turret()::toggleManualRecenter));

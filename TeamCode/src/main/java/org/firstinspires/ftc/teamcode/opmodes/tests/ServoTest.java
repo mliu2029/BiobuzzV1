@@ -20,7 +20,7 @@ public class ServoTest extends OpMode {
     public static volatile boolean rampUp = false;
     public static volatile boolean rampDown = false;
     public static volatile boolean runIntake = false;
-    public static volatile double intakePower = 1.0;
+    public static volatile double intakePower = -1.0;
 
     private Servo servo;
     private Servo ramp1;
@@ -76,10 +76,7 @@ public class ServoTest extends OpMode {
         setPosition(ramp1, ramp1Requested);
         setPosition(ramp2, ramp2Requested);
         double requestedIntakePower = intakePower;
-        if (intake != null) {
-            intake.setPower(runIntake && Double.isFinite(requestedIntakePower)
-                    ? Math.max(0.0, Math.min(1.0, requestedIntakePower)) : 0.0);
-        }
+        intake.setPower(requestedIntakePower);
 
         panelsTelemetry.addData("Requested Position", requestedPosition);
         panelsTelemetry.addData("Servo Position", servo.getPosition());
