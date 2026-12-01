@@ -100,7 +100,7 @@ public final class TwoTipRoutes {
                 leg(Stop.SIDE_FLOWER_PREP, Stop.SIDE_FLOWER));
 
         // Cross-field partner selection carries the preload directly to its chosen hive.
-        register(leg(Stop.CLOSE_SHOT, Stop.FAR_SHOT, 24, 38, 25, 103));
+        pair(leg(Stop.CLOSE_SHOT, Stop.FAR_SHOT, 24, 38, 25, 103));
         register(leg(Stop.FAR_START, Stop.CLOSE_SHOT, 25, 103, 24, 38));
 
         // Finish from the actual stop; parking never requires an empty trip to FAR_SHOT.

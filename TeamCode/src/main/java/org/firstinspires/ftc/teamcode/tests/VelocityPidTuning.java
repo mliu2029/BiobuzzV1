@@ -3,19 +3,25 @@ package org.firstinspires.ftc.teamcode.tests;
 import com.bylazar.configurables.annotations.Configurable;
 import com.bylazar.telemetry.PanelsTelemetry;
 import com.bylazar.telemetry.TelemetryManager;
+import com.pedropathing.math.Pose;
 import dev.nextftc.robot.opmode.BulkReadHook;
 import dev.nextftc.robot.opmode.NextOpMode;
 import dev.nextftc.robot.opmode.NextTeleop;
 import org.firstinspires.ftc.teamcode.Robot;
 import org.firstinspires.ftc.teamcode.mechanisms.Shooter;
 import org.firstinspires.ftc.teamcode.mechanisms.Transfer;
+import org.firstinspires.ftc.teamcode.opmodes.auto.modular.TwoTipRoutes;
+import org.firstinspires.ftc.teamcode.util.Alliance;
+import org.firstinspires.ftc.teamcode.util.HiveTarget;
+import org.firstinspires.ftc.teamcode.util.TurretConfig;
 
 @Configurable
 @NextTeleop(name = "Velocity PID Tuning", group = "Tuning")
 public class VelocityPidTuning extends NextOpMode {
+    private static final Pose DEFAULT_RED_START = TwoTipRoutes.Stop.CLOSE_SHOT.pose;
+
     public static volatile double kP = Shooter.kP;
-    public static volatile double kI = Shooter.kI;
-    public static volatile double kD = Shooter.kD;
+    public static volatile double kS = Shooter.kS;
     public static volatile double kV = Shooter.kV;
     public static volatile double targetVelocity = 0.0;
 
@@ -27,8 +33,13 @@ public class VelocityPidTuning extends NextOpMode {
 
     public static volatile boolean runIntake = false;
     public static volatile boolean openTransfer = false;
+    public static volatile boolean blueAlliance = false;
+    public static volatile double redStartX = DEFAULT_RED_START.x();
+    public static volatile double redStartY = DEFAULT_RED_START.y();
+    public static volatile double redStartHeadingDegrees = Math.toDegrees(DEFAULT_RED_START.heading());
 
     private final Robot robot;
+    private Alliance alliance;
     private boolean started;
     private boolean wasTransferOpen;
     private long lastTelemetryNanos;
@@ -47,7 +58,9 @@ public class VelocityPidTuning extends NextOpMode {
 
     @Override
     public void start() {
-        robot.initialize(hardwareMap);
+        alliance = blueAlliance ? Alliance.BLUE : Alliance.RED;
+        Pose redStart = new Pose(redStartX, redStartY, Math.toRadians(redStartHeadingDegrees));
+        robot.initialize(hardwareMap, null, 0.0, TwoTipRoutes.transformPose(redStart, alliance));
         runIntake = false;
         openTransfer = false;
         wasTransferOpen = false;
@@ -58,7 +71,7 @@ public class VelocityPidTuning extends NextOpMode {
     @Override
     public void periodic() {
         if (!started) return;
-        robot.shooter.setVelocityConstants(kP, kI, kD, kV);
+        robot.shooter.setVelocityConstants(kP, kS, kV);
         robot.transfer.setRollerVelocityConstants(rollerKP, rollerKI, rollerKD, rollerKV);
         robot.transfer.setRollerVelocity(rollerTargetVelocity);
 
@@ -73,6 +86,11 @@ public class VelocityPidTuning extends NextOpMode {
         long now = System.nanoTime();
         if (lastTelemetryNanos != 0 && now - lastTelemetryNanos < 100_000_000L) return;
         lastTelemetryNanos = now;
+        Pose pose = robot.pedro.follower().pose();
+        HiveTarget hive = alliance.targetForY(pose.y(), TurretConfig.halfwayY);
+        double distance = hive == null ? Double.NaN : Math.hypot(hive.x - pose.x(), hive.y - pose.y());
+        panelsTelemetry.addData("Hive", hive == null ? "--" : hive.name());
+        panelsTelemetry.addData("Hive distance (in)", Double.isFinite(distance) ? distance : "--");
         panelsTelemetry.addData("Target Velocity (RPM)", robot.shooter.isEnabled()
                 ? robot.shooter.getTargetVelocity() : 0.0);
         panelsTelemetry.addData("Flywheel Velocity (RPM)", robot.shooter.getFlywheelVelocity());

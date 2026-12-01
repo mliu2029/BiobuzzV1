@@ -1,50 +1,50 @@
 package org.firstinspires.ftc.teamcode.mechanisms;
 
+import com.pedropathing.drivetrain.DrivePowers;
 import com.pedropathing.follower.Follower;
+import com.pedropathing.follower.ManualDrive;
 import com.pedropathing.ivy.Command;
 import com.pedropathing.ivy.behaviors.EndCondition;
-import com.pedropathing.ivy.pedro.PedroCommands;
+import com.pedropathing.math.Pose;
 import com.pedropathing.paths.Path;
-import com.qualcomm.robotcore.hardware.Gamepad;
-import com.qualcomm.robotcore.hardware.HardwareMap;
-import dev.nextftc.robot.Mechanism;
-import org.firstinspires.ftc.teamcode.pedro.Constants;
+import dev.nextftc.robot.triggers.CommandGamepad;
+import dev.nextftc.v2.pedro.PedroMechanism;
 
-public class Drivetrain implements Mechanism {
+public class Drivetrain {
     private static final long PATH_TIMEOUT_NANOS = 5_000_000_000L;
 
     public enum PathResult { NOT_STARTED, RUNNING, COMPLETED, TIMED_OUT, CANCELLED }
 
-    private Follower follower;
+    private final PedroMechanism pedro;
     private long pathStartedNanos;
     private PathResult pathResult = PathResult.NOT_STARTED;
 
-    public void initialize(HardwareMap hardwareMap) {
-        follower = Constants.create(hardwareMap);
+    public Drivetrain(PedroMechanism pedro) {
+        this.pedro = pedro;
+    }
+
+    public void initialize(Pose startingPose) {
         stopImmediately();
+        pedro.follower().setPose(startingPose);
+        pathResult = PathResult.NOT_STARTED;
     }
 
-    public final Command stopDrivetrain = instant(this::stopImmediately);
-
-    public Command stop() {
-        return stopDrivetrain;
-    }
-
-    public Command off() {
-        return stopDrivetrain;
-    }
-
-    public Follower getFollower() {
-        return follower;
-    }
-
-    public Command drive(Gamepad gamepad) {
-        return infinite(() -> {
-            follower.manual(-gamepad.right_stick_y, -gamepad.right_stick_x,
-                    -gamepad.left_stick_x * 0.75);
-            follower.update();
-        })
+    public Command drive(CommandGamepad driver) {
+        return pedro.infinite(() -> pedro.follower().manual(driverPowers(driver)))
                 .setEnd(condition -> stopImmediately());
+    }
+
+    public Command driveFieldCentric(CommandGamepad driver, double driverForwardHeading) {
+        return pedro.infinite(() -> {
+            Follower follower = pedro.follower();
+            follower.manual(ManualDrive.fieldCentric(
+                    driverPowers(driver), follower.pose().heading() - driverForwardHeading));
+        }).setEnd(condition -> stopImmediately());
+    }
+
+    public static DrivePowers driverPowers(CommandGamepad driver) {
+        return new DrivePowers(-driver.leftStickY().getValue(), -driver.leftStickX().getValue(),
+                -driver.rightStickX().getValue() * 0.75);
     }
 
     public PathResult getLastPathResult() {
@@ -52,33 +52,33 @@ public class Drivetrain implements Mechanism {
     }
 
     public Command followPath(Path path) {
-        return PedroCommands.follow(follower, path)
+        Follower follower = pedro.follower();
+        return Command.build()
                 .setStart(() -> {
                     pathResult = PathResult.RUNNING;
                     pathStartedNanos = System.nanoTime();
                     follower.follow(path);
                 })
-                .setDone(() -> pathFinished()
+                .setDone(() -> pathFinished(follower)
                         || System.nanoTime() - pathStartedNanos >= PATH_TIMEOUT_NANOS)
                 .setEnd(condition -> {
-                    if (condition != EndCondition.NATURALLY) {
-                        pathResult = PathResult.CANCELLED;
-                    } else {
-                        pathResult = pathFinished() ? PathResult.COMPLETED : PathResult.TIMED_OUT;
+                    if (condition == EndCondition.NATURALLY && pathFinished(follower)) {
+                        pathResult = PathResult.COMPLETED;
+                        return;
                     }
-                    if (pathResult != PathResult.COMPLETED) stopImmediately();
+                    pathResult = condition == EndCondition.NATURALLY ? PathResult.TIMED_OUT : PathResult.CANCELLED;
+                    stopImmediately();
                 })
-                .requiring(this);
+                .requiring(pedro);
     }
 
-    private boolean pathFinished() {
+    private static boolean pathFinished(Follower follower) {
         return follower.atParametricEnd() && !follower.isBusy();
     }
 
     public void stopImmediately() {
-        if (follower != null) {
-            follower.stop();
-            follower.drivetrain.stop(true);
-        }
+        Follower follower = pedro.follower();
+        follower.stop();
+        follower.drivetrain.stop(true);
     }
 }

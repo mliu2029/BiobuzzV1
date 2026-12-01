@@ -9,13 +9,15 @@ import com.pedropathing.math.Pose;
 import com.pedropathing.paths.Path;
 import dev.nextftc.robot.opmode.BulkReadHook;
 import dev.nextftc.robot.opmode.NextOpMode;
+import dev.nextftc.telemetry.Telemetry;
 import org.firstinspires.ftc.teamcode.Robot;
 import org.firstinspires.ftc.teamcode.util.Alliance;
 import org.firstinspires.ftc.teamcode.util.OpModeStorage;
 
 public abstract class BaseAuto extends NextOpMode {
     protected final Robot robot;
-    private Follower follower;
+    protected Follower follower;
+    private Alliance autoAlliance;
     private String currentPath = "Ready";
     private long lastTelemetryNanos;
 
@@ -32,11 +34,6 @@ public abstract class BaseAuto extends NextOpMode {
                 Commands.instant(() -> currentPath = "Starting"),
                 robot.shooter.runFlywheel,
                 robot.ramp.up,
-                Commands.instant(() -> {
-                    Follower fol = robot.drivetrain.getFollower();
-                    robot.turret.useOdometryAim(fol::pose);
-                    robot.turret.setOdometryVisionEnabled(true);
-                }).requiring(robot.turret),
                 robot.intake.runIntake
         );
     }
@@ -50,27 +47,26 @@ public abstract class BaseAuto extends NextOpMode {
 
     protected final void startAuto(Alliance alliance, Pose startPose) {
         OpModeStorage.autonomousEndTurretDegrees = 0.0;
-        robot.initialize(hardwareMap, alliance);
-        follower = robot.drivetrain.getFollower();
-        follower.setPose(startPose);
-        OpModeStorage.saveAutonomousEndPose(startPose);
-        follower.update();
+        robot.initialize(hardwareMap, alliance, 0.0, startPose);
+        autoAlliance = alliance;
+        follower = robot.pedro.follower();
+        OpModeStorage.saveAutonomousEndPose(autoAlliance, startPose);
         lastTelemetryNanos = 0;
     }
 
     @Override
     public void periodic() {
         if (follower == null) return;
-        follower.update();
+        Pose pose = follower.pose();
         if (!Thread.currentThread().isInterrupted()) {
-            OpModeStorage.saveAutonomousEndPose(follower.pose());
+            OpModeStorage.saveAutonomousEndPose(autoAlliance, pose);
         }
         long now = System.nanoTime();
         if (lastTelemetryNanos != 0 && now - lastTelemetryNanos < 200_000_000L) return;
         lastTelemetryNanos = now;
-        Pose pose = follower.pose();
-        telemetry.addData("Path", currentPath);
-        telemetry.addData("Pose (in / deg)", "%.1f / %.1f / %.1f",
+        Telemetry.log("Drive/Path", currentPath);
+        Telemetry.log("Drive/Pose", pose);
+        telemetry.addData("Measured pose (X / Y / heading)", "%.1f / %.3f in / %.1f deg",
                 pose.x(), pose.y(), Math.toDegrees(pose.heading()));
         telemetry.addData("Turret encoder", robot.turret.getEncoderConfigurationStatus());
         telemetry.addData("Turret ticks / power", "%d / %.3f",
@@ -84,6 +80,7 @@ public abstract class BaseAuto extends NextOpMode {
     public void end() {
         try {
             if (follower != null) {
+                OpModeStorage.saveAutonomousEndPose(autoAlliance, follower.pose());
                 OpModeStorage.saveAutonomousEndTurretDegrees(robot.turret.getDegrees());
             }
         } finally {

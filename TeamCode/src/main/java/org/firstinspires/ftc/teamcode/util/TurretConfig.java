@@ -13,19 +13,19 @@ public final class TurretConfig {
     public static double encoderRevolutionsPerTurretRevolution = 92.0 / 30.0;
     // Set to -1 if raw counts decrease during positive (CCW) turret rotation.
     // This changes feedback polarity only, not motor power direction.
-    public static int encoderDirection = 1;
-    public static double minDegrees = -150;
-    public static double maxDegrees = 80;
+    public static int encoderDirection = -1;
+    public static double minDegrees = -180;
+    public static double maxDegrees = 160;
     public static double p = 0.01;
     public static double i = 0;
     public static double d = 0.000125;
     public static double staticPower = 0.04;
     public static double staticPowerRampDegrees = 2;
     public static double manualPower = 0.4;
+    public static volatile double maxPower = 0.6;
     public static double toleranceDegrees = 2;
     public static double halfwayY = 70.75;
     public static int pipeline = 0;
-    // Camera-to-launcher alignment trim, after correcting from the tag to the cell center.
     public static double visionOffsetDegrees = 0;
     public static double txToCcwSign = -1;
     public static double acquireDegrees = 10;

@@ -11,10 +11,8 @@ import dev.nextftc.units.Units;
 public class Shooter implements Mechanism {
     public static final double TICKS_PER_REVOLUTION = 28.0;
 
-    // NextFTC Velocity PID & Feedforward Constants
     public static volatile double kP = 0.001867;
-    public static volatile double kI = 0.0;
-    public static volatile double kD = 0.000;
+    public static volatile double kS = 0.0;
     public static volatile double kV = 0.0001587;
     public static volatile double toleranceRPM = 160.0;
 
@@ -28,7 +26,6 @@ public class Shooter implements Mechanism {
     public final Command runFlywheel = instant(() -> setVelocity(targetRPM > 0 ? targetRPM : defaultRPM));
     public final Command stopFlywheel = instant(this::stopImmediately);
 
-    /** Returns a command to adjust the target flywheel velocity. */
     public Command adjustRPM(double delta) {
         return instant(() -> adjustVelocity(delta));
     }
@@ -42,11 +39,10 @@ public class Shooter implements Mechanism {
         targetRPM = defaultRPM;
         stopImmediately();
         flywheel.setDirection(NextMotor.Direction.REVERSE);
-        setVelocityConstants(kP, kI, kD, kV);
+        setVelocityConstants(kP, kS, kV);
         initialized = true;
     }
 
-    /** Set flywheel target velocity in RPM. */
     public void setVelocity(double rpm) {
         double requested = Math.max(0, rpm);
         if (targetRPM == requested && enabled == (requested > 0)) return;
@@ -59,11 +55,10 @@ public class Shooter implements Mechanism {
         }
     }
 
-    public void setVelocityConstants(double kP, double kI, double kD, double kV) {
+    public void setVelocityConstants(double kP, double kS, double kV) {
         flywheel.getVelocityConstants()
                 .withP(kP)
-                .withI(kI)
-                .withD(kD)
+                .withS(kS)
                 .withV(kV);
     }
 

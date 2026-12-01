@@ -37,6 +37,10 @@ public final class TwoTipPlan {
         tipped[hive.ordinal()] |= likelyTipped;
     }
 
+    public void markTipped(Hive hive) {
+        tipped[hive.ordinal()] = true;
+    }
+
     /** Retry the current hive first; advance after a tip or the configured attempt limit. */
     public Hive next(Hive current) {
         return next(current, Mode.SOLO);

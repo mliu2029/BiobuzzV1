@@ -6,12 +6,18 @@ public final class OpModeStorage {
     private OpModeStorage() { }
 
     public static Pose autonomousEndPose = new Pose(53, 7, Math.toRadians(90));
+    private static Alliance autonomousPoseAlliance;
     public static double autonomousEndTurretDegrees = 0.0;
 
-    public static void saveAutonomousEndPose(Pose pose) {
+    public static synchronized Pose getAutonomousEndPose(Alliance alliance) {
+        return autonomousPoseAlliance == alliance ? autonomousEndPose : null;
+    }
+
+    public static synchronized void saveAutonomousEndPose(Alliance alliance, Pose pose) {
         if (pose != null && Double.isFinite(pose.x()) && Double.isFinite(pose.y())
                 && Double.isFinite(pose.heading())) {
             autonomousEndPose = pose;
+            autonomousPoseAlliance = alliance;
         }
     }
 

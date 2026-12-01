@@ -1,7 +1,7 @@
 # Red Modular Auto
 
 Select **Red Modular Auto** on the Driver Station. This replaces the displayed
-name **Red Solo (2 Tip)** and uses preloaded pollen and initially upright hives.
+name **Red Solo (2 Tip)** and uses preloaded pollen. Auto checks whether each selected hive appears upright.
 The implementation is in `RedAuto.java`.
 
 During INIT, [Marrow Prompter](https://marrow.skeletonarmyftc.com/dev-tools/prompter)
@@ -22,7 +22,7 @@ menu leaves the robot stopped.
 | Park CLOSE | Park at (12.71, 93.61, 0°) |
 | Park FAR | Park at (12, 118.64, 0°) |
 
-With no pickups selected, any mode shoots the preload once and parks. With pickups
+With no pickups selected, auto can feed the preload once before parking. With pickups
 selected, partner mode reloads and retries only its chosen hive until it tips,
 the attempt limit is reached, the pickups are exhausted, or time runs out. It
 never switches to the other hive. A partner hive opposite the starting side first
@@ -78,19 +78,18 @@ Only the destination pickup's approach/withdrawal waypoint is included. Parking
 also goes directly from the current location, without visiting another hive.
 
 `two-tip-route-catalog.json` records the same robot poses and control points as
-the Java implementation. The inline simulation uses the same 29 route cases.
+the Java implementation. The inline simulation covers the original 29 route cases. The robot can also follow the close-to-far shooting route in reverse to redirect a load.
 
 ## Behavior
 
-1. Aim at and shoot the starting-side hive using the preload (solo), or the
-   explicitly selected partner hive.
-2. With no pickups selected, go directly to the chosen park after the preload attempt.
-3. If the tip is unconfirmed and attempts remain, collect the next selected pickup and return to the
-   same shooting pose for a retry.
-4. In solo mode, after a likely tip or the attempt limit, use the next pickup to reload
-   and shoot the other hive. Partner mode parks instead. A hive that tipped is never intentionally shot again.
-5. Repeat until the selected pickups or allowed hive attempts are exhausted,
-   then park through the defined route corridors.
+1. Aim at the starting-side hive in solo, or the selected hive in partner mode.
+2. Check the hive before releasing the preload. If it appears tipped, solo can
+   carry the same load directly to the other available hive when time permits.
+   Partner mode parks with the load. Skipping a hive consumes zero attempts.
+3. After a completed feed, check the hive again. If the hive is still visible or
+   its state is unknown and retries remain, collect the next pickup for a retry.
+   After a likely tip or the attempt limit, solo can reload for the other hive.
+4. Park when the plan, pickups, or cycle time run out.
 
 Every shooting cycle targets **4 balls**, including the preload, retries, and
 changes to the other hive. This applies to both red and blue modular autos and
@@ -99,23 +98,27 @@ all solo/partner selections.
 There is no ball-count sensor. All shots use `BaseModularAuto.feedMs` (default
 1000 ms), with the shared transfer speed of 1925 RPM. This is an initial timing
 estimate, not a measured ball count; calibrate the feed window on the robot using
-a known four-ball load. All shots use the same routine, with or without vision.
+a known four-ball load.
 
 The modular planner explicitly selects the turret's hive before initial travel
-and after collection. Odometry computes the angle to that hive and Limelight
-corrects only tags belonging to it. TeleOp retains automatic selection by field Y.
+and after collection. Odometry points the turret at the hive. When Limelight
+acquires a tag on that hive, its horizontal offset fine-tunes the aim toward
+the hive center. TeleOp retains automatic selection by field Y.
+
+For either flower pickup, auto lowers the ramp before driving to the flower,
+keeps it down through the return trip and shot, and raises it when feeding ends.
+Garden pickups use the raised ramp. If auto skips the shot and goes directly
+to park, it raises the ramp before driving to park.
 
 The turret is stopped during collection and parking. Aiming resumes after the
 collection dwell for the loaded return to the selected shooting pose. Collection
 completion is inferred from the timed intake step; this does not add a ball sensor.
 
-Each shooting cycle waits up to 1500 ms for turret alignment and flywheel speed.
-There are no additional turret/chassis velocity checks or separate vision
-readiness requirement. Limelight refines the odometry aim when available.
-If aim or speed is still unavailable after that one wait, the robot parks with
-its current load, without collecting more balls or consuming a hive attempt.
-Only a completed feed consumes an attempt; reloads require a remaining selected
-pickup.
+Every preload and reload has a 1500 ms readiness window. Auto stops the chassis
+and waits for the turret to align. When Limelight is correcting aim, both the
+turret position and corrected tag error must be within tolerance. A visible
+target hive and a ready flywheel release the shot. If readiness times out with an unknown
+view or unavailable aim or speed, the robot parks with its load.
 
 Pedro owns path completion and arrival tolerances. The auto stops if a path
 times out or is cancelled, without applying a second set of position/heading
@@ -125,24 +128,15 @@ limit.
 
 ## Tip detection
 
-The existing Limelight camera and configured AprilTag pipeline serve both
-aiming and detection. The auto watches the actual tag used to aim at the intended
-hive. No additional camera or pipeline switch is used. Detection reads tag IDs
-only; it does not request a 3D pose or calculate rotation.
+A fresh AprilTag frame captured after alignment determines the hive state.
+Any tag belonging to the selected hive means it is upright. An empty frame
+after the turret settles on the odometry bearing means it is assumed tipped.
+A missing or stale frame, a different pipeline, or
+a view containing only unrelated tags leaves its state unknown.
 
-During every shot, the chassis stops while turret tracking remains active.
-When the turret has a usable tag, monitoring starts before feeding and continues for
-`BaseModularAuto.tipObservationMs` (default 500 ms) after feeding stops, allowing
-the last ball time to reach the hive. The full four-ball feed window is used even
-if tag loss is detected early. Without a usable tag, the robot uses the same
-feed window, skips tip observation, and records the shot as unconfirmed.
-
-One fresh sighting of the watched tag arms detection. Fresh frames without that
-tag for 200 ms latch TAG_LOST and count as a likely tip. Duplicate frames cannot
-refresh the timer. A camera gap of 200 ms, wrong pipeline, or backward frame clock
-invalidates detection as UNKNOWN rather than confirming a tip. Seeing another
-tag does not count as seeing the watched tag. The standalone tip test uses the
-same detector.
+The turret continues tracking the hive throughout the feed. After the transfer closes,
+it waits `BaseModularAuto.tipObservationMs` (default 500 ms) for the last ball
+to reach the hive, then checks the current view using the same rule.
 
 `BaseModularAuto.collectionDwellMs` (default 800 ms) is configurable before START
 and captured for that run. Feed and observation windows are also validated and
@@ -153,9 +147,9 @@ remove the tag from view, so it does not verify the hive's physical angle.
 ## Code ownership
 
 - `modular.TwoTipPlan`: solo/partner mode, first-hive selection, bounded retries, and target selection.
-- `modular.TwoTipRoutes`: 29 explicit scenario routes, both starts, pickup approach/withdrawal legs,
+- `modular.TwoTipRoutes`: authored paths, both starts, pickup approach/withdrawal legs,
   and both park destinations.
-- `HiveTipDetector`: fresh watched-tag visibility and the 200 ms loss timer.
-- `RedAuto`: Prompter, collect/travel/shoot modules, timing, and telemetry.
+- `Limelight.getHiveView`: aligned-frame visibility for the selected hive.
+- `BaseModularAuto`: Prompter, collect/travel/shoot modules, timing, and telemetry.
 
 The autonomous-to-TeleOp pose handoff remains owned by `core.BaseAuto`.

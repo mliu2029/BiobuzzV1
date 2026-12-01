@@ -26,7 +26,7 @@ public class Intake implements Mechanism {
     public void initialize() {
         initialized = false;
         intake.setZeroPowerBehavior(NextMotor.ZeroPowerBehavior.BRAKE);
-        intake.setDirection(NextMotor.Direction.REVERSE);
+        intake.setDirection(NextMotor.Direction.FORWARD);
         stallConditionStartNanos = 0;
         stalled = false;
         encoderMovementDetected = false;
