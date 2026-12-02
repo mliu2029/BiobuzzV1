@@ -31,7 +31,6 @@ import org.firstinspires.ftc.teamcode.util.TurretConfig;
 @Configurable
 public abstract class BaseModularAuto extends BaseAuto {
     public static volatile double collectionDwellMs = 800;
-    // Timed estimate for 4 balls on every shot; calibrate at 1925 roller RPM.
     public static volatile double feedMs = 1000;
     public static volatile double tipObservationMs = 500;
     private static final double STOP_AFTER_MS = 30_000;
@@ -63,7 +62,6 @@ public abstract class BaseModularAuto extends BaseAuto {
         super(robot);
         this.alliance = Objects.requireNonNull(alliance, "Alliance cannot be null");
 
-        // Initialize safe default configuration so START is always safe even if Prompter isn't completed.
         applyPlanConfiguration(
                 Hive.CLOSE,
                 Hive.FAR,
@@ -72,7 +70,6 @@ public abstract class BaseModularAuto extends BaseAuto {
                 1
         );
 
-        // Marrow Prompter handles interactive pre-match configuration
         prompter = new Prompter(telemetry, gamepad1, gamepad2);
         prompter.prompt("Start side", new OptionPrompt<>("Start side", Hive.CLOSE, Hive.FAR));
         prompter.prompt("Auto type", new OptionPrompt<>("Auto type", Mode.SOLO, Mode.PARTNER_CLOSE, Mode.PARTNER_FAR));
@@ -107,7 +104,6 @@ public abstract class BaseModularAuto extends BaseAuto {
         if (alliance == Alliance.RED) {
             return hive == Hive.CLOSE ? HiveTarget.RED_CLOSE : HiveTarget.RED_FAR;
         } else {
-            // 180-degree field rotational symmetry maps Red Close to Blue Far and Red Far to Blue Close
             return hive == Hive.CLOSE ? HiveTarget.BLUE_FAR : HiveTarget.BLUE_CLOSE;
         }
     }
@@ -156,12 +152,10 @@ public abstract class BaseModularAuto extends BaseAuto {
         ).schedule();
     }
 
-    // Ivy 1.1.1's Command.NOOP never finishes; skipped sequence steps must complete.
     static Command skip() {
         return Commands.instant(() -> { });
     }
 
-    /** Every reload consumes one configured pickup. Tip/attempt decisions are made at runtime. */
     private Command nextCycle() {
         if (aborted || shotUnavailable || pickupIndex >= pickups.size()) return skip();
         if (elapsedMs() >= STOP_AFTER_MS - MIN_TIME_FOR_CYCLE_MS) {
@@ -212,7 +206,6 @@ public abstract class BaseModularAuto extends BaseAuto {
                         .toArray(Command[]::new)));
     }
 
-    /** Pedro owns arrival checks; stop the routine if a leg fails. */
     private Command travelLeg(TwoTipRoutes.Leg leg) {
         return Commands.lazy(() -> {
             if (aborted) return skip();
@@ -282,7 +275,6 @@ public abstract class BaseModularAuto extends BaseAuto {
         return robot.turret.getAlignedHiveView(alignedForMs);
     }
 
-    /** Carry this load to the other available hive without consuming a shot or a pickup. */
     private Command skipTippedHive() {
         plan.markTipped(hive);
         lastTip = hive + ": assumed tipped (no tags)";

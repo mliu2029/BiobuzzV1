@@ -9,6 +9,8 @@ import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
 import com.qualcomm.robotcore.hardware.DcMotorSimple;
 import com.qualcomm.robotcore.hardware.Servo;
+import org.firstinspires.ftc.robotcore.external.navigation.CurrentUnit;
+import org.firstinspires.ftc.teamcode.mechanisms.Intake;
 import org.firstinspires.ftc.teamcode.mechanisms.Ramp;
 
 @Configurable
@@ -60,7 +62,6 @@ public class ServoTest extends OpMode {
     public void loop() {
         if (servo == null || ramp1 == null || ramp2 == null) return;
         boolean up = rampUp;
-        // Apply the preset on change so the individual sliders remain editable.
         if (up != wasRampUp) applyRampPreset(up);
         double requestedPosition = position;
         double ramp1Requested = ramp1Position;
@@ -69,18 +70,29 @@ public class ServoTest extends OpMode {
         setPosition(ramp1, ramp1Requested);
         setPosition(ramp2, ramp2Requested);
         double requestedIntakePower = intakePower;
+        double power = runIntake && Double.isFinite(requestedIntakePower)
+                ? Math.max(0.0, Math.min(1.0, requestedIntakePower)) : 0.0;
+        long now = System.nanoTime();
+        boolean updateTelemetry = lastTelemetryNanos == 0 || now - lastTelemetryNanos >= 200_000_000L;
+        double current = Double.NaN;
         if (intake != null) {
-            intake.setPower(runIntake && Double.isFinite(requestedIntakePower)
-                    ? Math.max(0.0, Math.min(1.0, requestedIntakePower)) : 0.0);
+            if (power > 0.0 || updateTelemetry) {
+                current = intake.getCurrent(CurrentUnit.AMPS);
+            }
+            if (power > 0.0 && Double.isFinite(current) && current >= Intake.stallCurrentAmps) {
+                runIntake = false;
+                power = 0.0;
+            }
+            intake.setPower(power);
         }
 
-        long now = System.nanoTime();
-        if (lastTelemetryNanos != 0 && now - lastTelemetryNanos < 200_000_000L) return;
+        if (!updateTelemetry) return;
         lastTelemetryNanos = now;
         panelsTelemetry.addData("Servo Position", servo.getPosition());
         panelsTelemetry.addData("Ramp 1 Position", ramp1.getPosition());
         panelsTelemetry.addData("Ramp 2 Position", ramp2.getPosition());
         panelsTelemetry.addData("Intake Power", intake == null ? 0 : intake.getPower());
+        panelsTelemetry.addData("Intake Current (A)", Double.isFinite(current) ? current : "--");
         panelsTelemetry.update(telemetry);
     }
 

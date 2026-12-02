@@ -6,6 +6,7 @@ import com.bylazar.configurables.annotations.Configurable;
 import com.bylazar.telemetry.PanelsTelemetry;
 import com.bylazar.telemetry.TelemetryManager;
 import com.pedropathing.follower.Follower;
+import com.pedropathing.ivy.Command;
 import com.pedropathing.ivy.commands.Commands;
 import com.pedropathing.math.Pose;
 import com.qualcomm.robotcore.util.ElapsedTime;
@@ -13,11 +14,14 @@ import com.qualcomm.robotcore.util.ElapsedTime;
 import dev.nextftc.robot.opmode.BulkReadHook;
 import dev.nextftc.robot.opmode.NextOpMode;
 import dev.nextftc.robot.triggers.CommandGamepad;
-import org.firstinspires.ftc.teamcode.util.OpModeStorage;
 import org.firstinspires.ftc.teamcode.Robot;
+import org.firstinspires.ftc.teamcode.mechanisms.Shooter;
 import org.firstinspires.ftc.teamcode.opmodes.auto.modular.TwoTipPlan.Hive;
 import org.firstinspires.ftc.teamcode.opmodes.auto.modular.TwoTipRoutes;
 import org.firstinspires.ftc.teamcode.util.Alliance;
+import org.firstinspires.ftc.teamcode.util.Calculations;
+import org.firstinspires.ftc.teamcode.util.HiveTarget;
+import org.firstinspires.ftc.teamcode.util.OpModeStorage;
 import org.firstinspires.ftc.teamcode.util.TurretConfig;
 import java.util.Locale;
 
@@ -35,6 +39,7 @@ public abstract class MainTeleOp extends NextOpMode {
     private long lastTelemetryNanos;
     private final ElapsedTime loopTimer = new ElapsedTime();
     private String poseResetStatus = "Not reset";
+    private double shooterTrimRPM;
 
     protected MainTeleOp(Robot robot, Alliance alliance) {
         super(robot, BulkReadHook.INSTANCE);
@@ -56,10 +61,10 @@ public abstract class MainTeleOp extends NextOpMode {
         driver.square().onTrue(robot.intake.reverseIntake);
         driver.cross().onTrue(robot.intake.stopIntake);
 
-        driver.dpadUp().onTrue(robot.shooter.runFlywheel);
+        driver.dpadUp().onTrue(robot.shooter.instant(this::updateShooterVelocity));
         driver.dpadDown().onTrue(robot.shooter.stopFlywheel);
-        driver.dpadRight().onTrue(robot.shooter.adjustRPM(50));
-        driver.dpadLeft().onTrue(robot.shooter.adjustRPM(-50));
+        driver.dpadRight().onTrue(adjustShooterRPM(50));
+        driver.dpadLeft().onTrue(adjustShooterRPM(-50));
 
         driver.rightBumper().onTrue(parallel(robot.intake.runIntake, robot.transfer.feed));
         driver.rightBumper().onFalse(robot.transfer.stopFeeding);
@@ -74,6 +79,30 @@ public abstract class MainTeleOp extends NextOpMode {
         driver2.rightBumper().onTrue(robot.turret.manualRight);
         driver2.rightBumper().onFalse(robot.turret.manualStop);
 
+    }
+
+    private Command adjustShooterRPM(double delta) {
+        return robot.shooter.instant(() -> {
+            shooterTrimRPM += delta;
+            updateShooterVelocity();
+        });
+    }
+
+    private void updateShooterVelocity() {
+        double baseRPM = getShooterBaseRPM();
+        robot.shooter.setVelocity(baseRPM > 0 ? baseRPM + shooterTrimRPM : 0);
+    }
+
+    protected double getShooterBaseRPM() {
+        double distance = getHiveDistance();
+        return Double.isFinite(distance) ? Calculations.teleOpFlywheelRPM(distance) : Shooter.defaultRPM;
+    }
+
+    protected final double getHiveDistance() {
+        Pose pose = robot.pedro.follower().pose();
+        HiveTarget hive = robot.turret.getTarget();
+        return pose != null && hive != null
+                ? Math.hypot(hive.x - pose.x(), hive.y - pose.y()) : Double.NaN;
     }
 
     private void resetPoseAtMark() {
@@ -127,6 +156,7 @@ public abstract class MainTeleOp extends NextOpMode {
         telemetry.clearAll();
         robot.initialize(hardwareMap, getAlliance(), getStartingTurretDegrees(), startingPose);
         poseResetStatus = "Not reset";
+        shooterTrimRPM = 0;
         robot.transfer.setFeeding(false);
         configureControls();
         startDrive();
@@ -140,6 +170,7 @@ public abstract class MainTeleOp extends NextOpMode {
         double loopTimeMs = loopTimer.milliseconds();
         loopTimer.reset();
 
+        if (robot.shooter.isEnabled()) updateShooterVelocity();
         if (telemetryDue(System.nanoTime())) updateDriverTelemetry(loopTimeMs);
     }
 

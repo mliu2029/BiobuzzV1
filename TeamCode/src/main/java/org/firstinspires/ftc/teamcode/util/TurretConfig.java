@@ -8,11 +8,7 @@ public final class TurretConfig {
 
 
     public static final double ENCODER_COUNTS_PER_REVOLUTION = 8192.0;
-    // Encoder shaft revolutions / turret revolution: 30T encoder / existing 92T turret.
-    // Update this if either gear changes. Do not include the turret motor's gearbox.
     public static double encoderRevolutionsPerTurretRevolution = 92.0 / 30.0;
-    // Set to -1 if raw counts decrease during positive (CCW) turret rotation.
-    // This changes feedback polarity only, not motor power direction.
     public static int encoderDirection = -1;
     public static double minDegrees = -180;
     public static double maxDegrees = 160;

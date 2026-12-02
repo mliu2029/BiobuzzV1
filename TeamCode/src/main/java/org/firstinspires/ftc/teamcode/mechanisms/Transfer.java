@@ -13,7 +13,7 @@ public class Transfer implements Mechanism {
     public static final double ticksPerRevolution = 28.0;
 
     public static volatile double openPosition = 0.5;
-    public static volatile double blockedPosition = 0.2;
+    public static volatile double blockedPosition = 0.17;
 
     public static volatile double kP = 0.000002;
     public static volatile double kI = 0.0;
@@ -76,12 +76,10 @@ public class Transfer implements Mechanism {
                 .withV(kV);
     }
 
-    /** Returns commanded velocity in RPM. */
     public double getTargetVelocity() {
         return feeding && !stopped ? rollerTarget : 0;
     }
 
-    /** Returns measured roller velocity in RPM. */
     public double getRollerVelocity() {
         return roller.getEncoderVelocity().into(Units.RotationsPerMinute);
     }

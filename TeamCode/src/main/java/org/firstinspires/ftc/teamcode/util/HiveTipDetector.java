@@ -37,7 +37,6 @@ public final class HiveTipDetector {
                 result.getTimestamp(), visible, now);
     }
 
-    /** A fresh pipeline frame can be valid camera data even when it contains no targets. */
     void observe(int framePipeline, double ageMs, double timestamp, boolean visible, long now) {
         if (terminal() || cameraGap(now)) return;
         if (framePipeline != pipeline) {
@@ -50,7 +49,7 @@ public final class HiveTipDetector {
             return;
         }
         if (timestamp < lastTimestamp) {
-            invalidate(); // Camera restarted or its frame clock changed during this shot.
+            invalidate();
             return;
         }
         if (timestamp == lastTimestamp) return;

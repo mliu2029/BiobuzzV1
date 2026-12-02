@@ -3,7 +3,6 @@ package org.firstinspires.ftc.teamcode.util;
 public final class Calculations {
     private Calculations() { }
 
-    /** Field-relative bearing from the robot to a hive, in robot-relative degrees. */
     public static double bearing(double x, double y, double headingRadians, HiveTarget target) {
         if (!Double.isFinite(x) || !Double.isFinite(y) || !Double.isFinite(headingRadians)) {
             return Double.NaN;
@@ -28,8 +27,12 @@ public final class Calculations {
         double turns = Math.max(low, Math.min(high, Math.rint((current - angle) / 360)));
         return angle + turns * 360;
     }
-    /** Empirical distance (inches) to flywheel target in RPM for the hive goal. */
     public static double velocity(double distance){
         return 6.29805 * distance + 3128.9;
+    }
+
+    public static double teleOpFlywheelRPM(double distance) {
+        double fromNearShot = Math.max(48.0, Math.min(83.0, distance)) - 48.0;
+        return 3602.6 + 0.48576 * fromNearShot * fromNearShot;
     }
 }

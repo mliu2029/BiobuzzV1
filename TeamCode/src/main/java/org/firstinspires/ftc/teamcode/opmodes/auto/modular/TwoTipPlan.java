@@ -41,12 +41,10 @@ public final class TwoTipPlan {
         tipped[hive.ordinal()] = true;
     }
 
-    /** Retry the current hive first; advance after a tip or the configured attempt limit. */
     public Hive next(Hive current) {
         return next(current, Mode.SOLO);
     }
 
-    /** Partner mode can reload its selected hive, but never targets the partner's other hive. */
     public Hive next(Hive current, Mode mode) {
         if (mode.isPartner()) {
             Hive selected = mode.firstHive(current);

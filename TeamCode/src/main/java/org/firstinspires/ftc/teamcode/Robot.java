@@ -44,7 +44,6 @@ public class Robot implements NextRobot {
         turret = new Turret(limelight);
         transfer = new Transfer();
         ramp = new Ramp();
-        // Update odometry before the turret uses it for aiming.
         mechanisms = Collections.unmodifiableSet(new LinkedHashSet<>(
                 List.of(pedro, intake, shooter, transfer, limelight, turret, ramp)));
     }

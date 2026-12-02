@@ -9,7 +9,7 @@ import dev.nextftc.units.Units;
 
 @Configurable
 public class Intake implements Mechanism {
-    public static volatile double stallCurrentAmps = 4.0;
+    public static volatile double stallCurrentAmps = 100;
     public static volatile double stallVelocityRadPerSec = 5.0;
     public static volatile double stallDwellMs = 250.0;
 
@@ -17,6 +17,7 @@ public class Intake implements Mechanism {
     private boolean initialized;
     private long stallConditionStartNanos = 0;
     private boolean stalled = false;
+    private boolean currentLimitTripped;
     private boolean encoderMovementDetected = false;
 
     public final Command runIntake = instant(this::restart);
@@ -37,17 +38,22 @@ public class Intake implements Mechanism {
     public void restart() {
         stallConditionStartNanos = 0;
         stalled = false;
+        currentLimitTripped = false;
         setPower(1);
     }
 
     public void reverse() {
         stallConditionStartNanos = 0;
         stalled = false;
+        currentLimitTripped = false;
         setPower(-1);
     }
 
     public void setPower(double power) {
-        intake.setThrottle(power);
+        if (power == 0.0) {
+            currentLimitTripped = false;
+        }
+        intake.setThrottle(currentLimitTripped ? 0.0 : power);
     }
 
     public double getVelocity() { return -intake.getEncoderVelocity().into(Units.RadiansPerSecond); }
@@ -68,6 +74,15 @@ public class Intake implements Mechanism {
 
     public void updateStallDetection(long nowNanos) {
         double power = Math.abs(getPower());
+        if (power > 0.0) {
+            double current = getCurrentAmps();
+            if (Double.isFinite(current) && current >= stallCurrentAmps) {
+                stopImmediately();
+                currentLimitTripped = true;
+                return;
+            }
+        }
+
         if (power < 0.2) {
             stallConditionStartNanos = 0;
             stalled = false;
@@ -79,13 +94,9 @@ public class Intake implements Mechanism {
             encoderMovementDetected = true;
         }
 
-        double current = getCurrentAmps();
-        boolean highCurrent = Double.isFinite(current) && current >= stallCurrentAmps;
         boolean lowVelocity = encoderMovementDetected && Double.isFinite(velocity) && velocity < stallVelocityRadPerSec;
 
-        boolean stallCondition = highCurrent || lowVelocity;
-
-        if (stallCondition) {
+        if (lowVelocity) {
             if (stallConditionStartNanos == 0) {
                 stallConditionStartNanos = nowNanos;
             } else if ((nowNanos - stallConditionStartNanos) >= (long) (stallDwellMs * 1_000_000L)) {
@@ -98,7 +109,7 @@ public class Intake implements Mechanism {
     }
 
     public boolean isStalled() {
-        return stalled;
+        return stalled || currentLimitTripped;
     }
 
     public String getStatus() {

@@ -1,17 +1,12 @@
 package org.firstinspires.ftc.teamcode.tests;
 
 import com.bylazar.configurables.annotations.Configurable;
-import com.pedropathing.follower.Follower;
-import com.pedropathing.math.Pose;
-import com.qualcomm.robotcore.util.ElapsedTime;
 
 import dev.nextftc.robot.opmode.NextTeleop;
 import java.util.Locale;
 import org.firstinspires.ftc.teamcode.Robot;
-import org.firstinspires.ftc.teamcode.util.Alliance;
-import org.firstinspires.ftc.teamcode.util.Calculations;
-import org.firstinspires.ftc.teamcode.util.HiveTarget;
 import org.firstinspires.ftc.teamcode.opmodes.teleop.MainTeleOp;
+import org.firstinspires.ftc.teamcode.util.Alliance;
 
 @Configurable
 @NextTeleop(name = "odo turret test", group = "Tuning")
@@ -27,30 +22,21 @@ public class OdoTurretTest extends MainTeleOp {
     }
 
     @Override
+    protected double getShooterBaseRPM() {
+        if (autoShooterVelocity) shooterVelocity = super.getShooterBaseRPM();
+        return shooterVelocity;
+    }
+
+    @Override
     public void periodic() {
-        if (autoShooterVelocity) {
-            Follower follower = robot.pedro.follower();
-            HiveTarget hive = robot.turret.getTarget();
-            if (follower != null && hive != null) {
-                Pose pose = follower.pose();
-                double dist = Math.hypot(hive.x - pose.x(), hive.y - pose.y());
-                shooterVelocity = Calculations.velocity(dist);
-            }
-        }
-        if (robot.shooter.isEnabled()) {
-            robot.shooter.setVelocity(shooterVelocity);
-        }
+        if (autoShooterVelocity && !robot.shooter.isEnabled()) getShooterBaseRPM();
         robot.turret.setOdometryVisionEnabled(useVision);
         super.periodic();
     }
 
     @Override
     protected void addAdditionalDriverTelemetry() {
-        Follower follower = robot.pedro.follower();
-        Pose pose = follower != null ? follower.pose() : null;
-        HiveTarget hive = robot.turret.getTarget();
-        double dist = pose != null && hive != null
-                ? Math.hypot(hive.x - pose.x(), hive.y - pose.y()) : Double.NaN;
+        double dist = getHiveDistance();
         addDriverData("Hive dist", Double.isFinite(dist)
                 ? String.format(Locale.US, "%.1f in", dist) : "--");
         addDriverData("Vision enabled", useVision);

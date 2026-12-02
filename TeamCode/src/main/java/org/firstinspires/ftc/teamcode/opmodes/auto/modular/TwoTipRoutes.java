@@ -12,7 +12,6 @@ import java.util.List;
 import org.firstinspires.ftc.teamcode.util.Alliance;
 import org.firstinspires.ftc.teamcode.util.Calculations;
 
-/** Explicit routes: pickup and shooting poses are destinations, never transit hubs. */
 public final class TwoTipRoutes {
     public static final double FIELD_SIZE_INCHES = 141.5;
     private static final PoseFactory POSES = PoseFactory.degrees();
@@ -80,7 +79,6 @@ public final class TwoTipRoutes {
         pair(leg(Stop.FAR_SHOT, Stop.GARDEN_PREP, 23.0036, 98.1166),
                 leg(Stop.GARDEN_PREP, Stop.GARDEN));
 
-        // Cross the left field corridor straight to the flower approach, without visiting a hive.
         pair(leg(Stop.CLOSE_SHOT, Stop.FAR_FLOWER_PREP, 20, 38, 25, 99),
                 leg(Stop.FAR_FLOWER_PREP, Stop.FAR_FLOWER));
         pair(leg(Stop.FAR_SHOT, Stop.FAR_FLOWER_PREP, 51.4368, 113.8484),
@@ -91,7 +89,6 @@ public final class TwoTipRoutes {
         pair(leg(Stop.FAR_SHOT, Stop.SIDE_FLOWER_PREP, 28.7152, 98.3556),
                 leg(Stop.SIDE_FLOWER_PREP, Stop.SIDE_FLOWER));
 
-        // The far start is the existing partner-auto start, not the later far shooting pose.
         register(leg(Stop.FAR_START, Stop.GARDEN_PREP, 24, 112, 18, 45),
                 leg(Stop.GARDEN_PREP, Stop.GARDEN));
         register(leg(Stop.FAR_START, Stop.FAR_FLOWER_PREP, 53, 115),
@@ -99,11 +96,9 @@ public final class TwoTipRoutes {
         register(leg(Stop.FAR_START, Stop.SIDE_FLOWER_PREP, 29, 101),
                 leg(Stop.SIDE_FLOWER_PREP, Stop.SIDE_FLOWER));
 
-        // Cross-field partner selection carries the preload directly to its chosen hive.
         pair(leg(Stop.CLOSE_SHOT, Stop.FAR_SHOT, 24, 38, 25, 103));
         register(leg(Stop.FAR_START, Stop.CLOSE_SHOT, 25, 103, 24, 38));
 
-        // Finish from the actual stop; parking never requires an empty trip to FAR_SHOT.
         register(leg(Stop.CLOSE_SHOT, Stop.FAR_PARK, 25, 32, 30, 90));
         register(leg(Stop.FAR_SHOT, Stop.FAR_PARK, 40.278, 111.0821));
         register(leg(Stop.GARDEN, Stop.GARDEN_PREP),
@@ -152,7 +147,6 @@ public final class TwoTipRoutes {
         destinations.put(to, Collections.unmodifiableList(new ArrayList<>(Arrays.asList(legs))));
     }
 
-    /** Only explicitly authored scenario routes can be followed. No shortest-path detours. */
     public List<Leg> between(Stop from, Stop to) {
         if (from == to) return Collections.emptyList();
         EnumMap<Stop, List<Leg>> destinations = routes.get(from);

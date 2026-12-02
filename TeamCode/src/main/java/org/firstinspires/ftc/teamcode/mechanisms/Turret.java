@@ -19,11 +19,9 @@ import org.firstinspires.ftc.teamcode.util.TurretConfig;
 
 public class Turret implements Mechanism {
     private enum Mode { OFF, MANUAL, LIMELIGHT, ODOMETRY }
-    // Horizontal tag positions relative to the cell center, in tag-ID order (inches).
     private static final double[] TAG_X_INCHES = {-6.5, -2.75, 2.75, 6.5};
 
     private DcMotorImplEx turretMotor;
-    // A lower live power cap must take effect even if the change is small.
     private final NextMotor turret = new NextMotor("turret", Units.Degrees.of(0), 0);
     private final Limelight limelight;
     private Supplier<Pose> poseSupplier;
@@ -73,7 +71,6 @@ public class Turret implements Mechanism {
         recenterCount = 0;
         turretMotor = hardwareMap.get(DcMotorImplEx.class, "turret");
         turretMotor.setPower(0);
-        // Relative encoder: the caller establishes the physical starting angle.
         turretMotor.setMode(DcMotor.RunMode.STOP_AND_RESET_ENCODER);
         turretMotor.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
         updateEncoderScale();
@@ -87,7 +84,6 @@ public class Turret implements Mechanism {
         useOdometryAim(pose, null);
     }
 
-    /** A non-null hive keeps autonomous aim on the planner's target across the field. */
     public void useOdometryAim(Supplier<Pose> pose, HiveTarget hive) {
         poseSupplier = pose;
         requestedTarget = hive;
@@ -101,7 +97,6 @@ public class Turret implements Mechanism {
         resetAim();
     }
 
-    /** Clear target tracking after a pose/mode change without changing the encoder zero. */
     public void resetAimTracking() {
         resetAim();
     }
@@ -282,7 +277,6 @@ public class Turret implements Mechanism {
         return Calculations.reachableAngle(degrees, current, TurretConfig.minDegrees, TurretConfig.maxDegrees);
     }
 
-    /** Turret angle from REV quadrature counts and the explicit startup/manual zero only. */
     public double getDegrees() {
         return initialized && TurretConfig.isEncoderConfigured()
                 ? startingDegrees + (getEncoderTicks() - (double) zeroTicks) * TurretConfig.getDegreesPerEncoderTick()
@@ -312,7 +306,6 @@ public class Turret implements Mechanism {
         return visionTagId >= 0 && Math.abs(visionErrorDegrees) <= TurretConfig.toleranceDegrees;
     }
 
-    /** Classify the frame that supplied this cycle's odometry or corrected aim. */
     public Limelight.HiveView getAlignedHiveView(double alignedForMs) {
         if (!isAligned()) return Limelight.HiveView.UNKNOWN;
         return Limelight.getHiveView(aimFrame, target, alignedForMs);
