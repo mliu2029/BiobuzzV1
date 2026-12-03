@@ -24,6 +24,9 @@ public class VelocityPidTuning extends NextOpMode {
     public static volatile double kS = Shooter.kS;
     public static volatile double kV = Shooter.kV;
     public static volatile double targetVelocity = 0.0;
+    public static volatile boolean bangBangEnabled = Shooter.bangBangEnabled;
+    public static volatile double bangBangThresholdRPM = Shooter.bangBangThresholdRPM;
+    public static volatile double bangBangPower = Shooter.bangBangPower;
 
     public static volatile double rollerKP = Transfer.kP;
     public static volatile double rollerKI = Transfer.kI;
@@ -72,6 +75,7 @@ public class VelocityPidTuning extends NextOpMode {
     public void periodic() {
         if (!started) return;
         robot.shooter.setVelocityConstants(kP, kS, kV);
+        robot.shooter.setBangBang(bangBangEnabled, bangBangThresholdRPM, bangBangPower);
         robot.transfer.setRollerVelocityConstants(rollerKP, rollerKI, rollerKD, rollerKV);
         robot.transfer.setRollerVelocity(rollerTargetVelocity);
 
@@ -97,6 +101,7 @@ public class VelocityPidTuning extends NextOpMode {
         panelsTelemetry.addData("Roller Target Velocity (RPM)", robot.transfer.getTargetVelocity());
         panelsTelemetry.addData("Roller Velocity (RPM)", robot.transfer.getRollerVelocity());
         panelsTelemetry.addData("Flywheel Power", robot.shooter.getFlywheelPower());
+        panelsTelemetry.addData("Flywheel Mode", robot.shooter.isBangBangActive() ? "BB" : "PSV");
         panelsTelemetry.addData("Roller Power", robot.transfer.getRollerPower());
         panelsTelemetry.addData("Transfer", robot.transfer.getStatus());
         panelsTelemetry.update(telemetry);
