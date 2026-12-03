@@ -23,14 +23,9 @@ public final class TwoTipPlan {
         @Override public String toString() { return label; }
     }
 
-    private final int maxAttempts;
+    private static final int MAX_ATTEMPTS_PER_HIVE = 4;
     private final int[] attempts = new int[2];
     private final boolean[] tipped = new boolean[2];
-
-    public TwoTipPlan(int retries) {
-        if (retries < 0 || retries > 3) throw new IllegalArgumentException("Retries must be 0..3");
-        maxAttempts = retries + 1;
-    }
 
     public void record(Hive hive, boolean likelyTipped) {
         attempts[hive.ordinal()]++;
@@ -50,13 +45,13 @@ public final class TwoTipPlan {
             Hive selected = mode.firstHive(current);
             return available(selected) ? selected : null;
         }
-        if (available(current)) return current;
+        if (!tipped[current.ordinal()]) return available(current) ? current : null;
         Hive other = current == Hive.CLOSE ? Hive.FAR : Hive.CLOSE;
         return available(other) ? other : null;
     }
 
     private boolean available(Hive hive) {
-        return !tipped[hive.ordinal()] && attempts[hive.ordinal()] < maxAttempts;
+        return !tipped[hive.ordinal()] && attempts[hive.ordinal()] < MAX_ATTEMPTS_PER_HIVE;
     }
 
     public String summary() {

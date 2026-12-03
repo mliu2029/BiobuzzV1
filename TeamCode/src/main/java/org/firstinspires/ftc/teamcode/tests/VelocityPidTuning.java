@@ -18,7 +18,7 @@ import org.firstinspires.ftc.teamcode.util.TurretConfig;
 @Configurable
 @NextTeleop(name = "Velocity PID Tuning", group = "Tuning")
 public class VelocityPidTuning extends NextOpMode {
-    private static final Pose DEFAULT_RED_START = TwoTipRoutes.Stop.CLOSE_SHOT.pose;
+    private static final Pose DEFAULT_RED_START = TwoTipRoutes.Stop.CLOSE_START.pose;
 
     public static volatile double kP = Shooter.kP;
     public static volatile double kS = Shooter.kS;

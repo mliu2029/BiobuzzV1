@@ -16,11 +16,12 @@ public final class TwoTipRoutes {
     public static final double FIELD_SIZE_INCHES = 141.5;
     private static final PoseFactory POSES = PoseFactory.degrees();
     public enum Stop {
-        CLOSE_SHOT(53.0036, 6.0788, 90),
-        FAR_START(64.2742, 134.4415, 270),
-        GARDEN_PREP(6.5879, 16.2961, 270),
-        GARDEN(6.469, 7.35, 270),
-        FAR_SHOT(58.878, 128.2045, 270),
+        CLOSE_START(53.0036, 9.0, 90),
+        CLOSE_SHOT(29.23, 18.08, 90),
+        FAR_START(30.257825, 132.73728, 270),
+        GARDEN_PREP(9.5, 16.2961, 270),
+        GARDEN(7.75, 8.5, 270),
+        FAR_SHOT(29.23, 123.42, 270),
         FAR_FLOWER_PREP(46.75, 118.75, 90),
         FAR_FLOWER(47.2381, 132.3215, 90),
         SIDE_FLOWER_PREP(23.4507, 47.1668, 180),
@@ -74,45 +75,55 @@ public final class TwoTipRoutes {
 
     private final EnumMap<Stop, EnumMap<Stop, List<Leg>>> routes = new EnumMap<>(Stop.class);
     public TwoTipRoutes() {
-        pair(leg(Stop.CLOSE_SHOT, Stop.GARDEN_PREP, 30.7223, 33.5367),
+        register(leg(Stop.CLOSE_START, Stop.GARDEN_PREP, 46.5, 22),
                 leg(Stop.GARDEN_PREP, Stop.GARDEN));
-        pair(leg(Stop.FAR_SHOT, Stop.GARDEN_PREP, 23.0036, 98.1166),
+        register(leg(Stop.CLOSE_START, Stop.FAR_FLOWER_PREP, 50, 32, 75, 68, 60, 107),
+                leg(Stop.FAR_FLOWER_PREP, Stop.FAR_FLOWER));
+        register(leg(Stop.CLOSE_START, Stop.SIDE_FLOWER_PREP),
+                leg(Stop.SIDE_FLOWER_PREP, Stop.SIDE_FLOWER));
+        register(leg(Stop.CLOSE_START, Stop.FAR_SHOT, 15, 60));
+        register(leg(Stop.CLOSE_START, Stop.FAR_PARK, 25.5, 40.5));
+        register(leg(Stop.CLOSE_START, Stop.CLOSE_PARK, 26, 32));
+
+        pair(leg(Stop.CLOSE_SHOT, Stop.GARDEN_PREP),
+                leg(Stop.GARDEN_PREP, Stop.GARDEN));
+        pair(leg(Stop.FAR_SHOT, Stop.GARDEN_PREP),
                 leg(Stop.GARDEN_PREP, Stop.GARDEN));
 
-        pair(leg(Stop.CLOSE_SHOT, Stop.FAR_FLOWER_PREP, 20, 38, 25, 99),
+        pair(leg(Stop.CLOSE_SHOT, Stop.FAR_FLOWER_PREP, 22.5, 102),
                 leg(Stop.FAR_FLOWER_PREP, Stop.FAR_FLOWER));
-        pair(leg(Stop.FAR_SHOT, Stop.FAR_FLOWER_PREP, 51.4368, 113.8484),
+        pair(leg(Stop.FAR_SHOT, Stop.FAR_FLOWER_PREP),
                 leg(Stop.FAR_FLOWER_PREP, Stop.FAR_FLOWER));
 
-        pair(leg(Stop.CLOSE_SHOT, Stop.SIDE_FLOWER_PREP, 25, 21),
+        pair(leg(Stop.CLOSE_SHOT, Stop.SIDE_FLOWER_PREP),
                 leg(Stop.SIDE_FLOWER_PREP, Stop.SIDE_FLOWER));
-        pair(leg(Stop.FAR_SHOT, Stop.SIDE_FLOWER_PREP, 28.7152, 98.3556),
+        pair(leg(Stop.FAR_SHOT, Stop.SIDE_FLOWER_PREP),
                 leg(Stop.SIDE_FLOWER_PREP, Stop.SIDE_FLOWER));
 
-        register(leg(Stop.FAR_START, Stop.GARDEN_PREP, 24, 112, 18, 45),
+        register(leg(Stop.FAR_START, Stop.GARDEN_PREP),
                 leg(Stop.GARDEN_PREP, Stop.GARDEN));
-        register(leg(Stop.FAR_START, Stop.FAR_FLOWER_PREP, 53, 115),
+        register(leg(Stop.FAR_START, Stop.FAR_FLOWER_PREP, 31.5, 130.5),
                 leg(Stop.FAR_FLOWER_PREP, Stop.FAR_FLOWER));
-        register(leg(Stop.FAR_START, Stop.SIDE_FLOWER_PREP, 29, 101),
+        register(leg(Stop.FAR_START, Stop.SIDE_FLOWER_PREP),
                 leg(Stop.SIDE_FLOWER_PREP, Stop.SIDE_FLOWER));
 
-        pair(leg(Stop.CLOSE_SHOT, Stop.FAR_SHOT, 24, 38, 25, 103));
-        register(leg(Stop.FAR_START, Stop.CLOSE_SHOT, 25, 103, 24, 38));
+        pair(leg(Stop.CLOSE_SHOT, Stop.FAR_SHOT));
+        register(leg(Stop.FAR_START, Stop.CLOSE_SHOT));
 
-        register(leg(Stop.CLOSE_SHOT, Stop.FAR_PARK, 25, 32, 30, 90));
-        register(leg(Stop.FAR_SHOT, Stop.FAR_PARK, 40.278, 111.0821));
+        register(leg(Stop.CLOSE_SHOT, Stop.FAR_PARK));
+        register(leg(Stop.FAR_SHOT, Stop.FAR_PARK));
         register(leg(Stop.GARDEN, Stop.GARDEN_PREP),
-                leg(Stop.GARDEN_PREP, Stop.FAR_PARK, 27, 40, 30, 93));
+                leg(Stop.GARDEN_PREP, Stop.FAR_PARK, 21, 46.5));
         register(leg(Stop.FAR_FLOWER, Stop.FAR_FLOWER_PREP),
-                leg(Stop.FAR_FLOWER_PREP, Stop.FAR_PARK, 28, 104));
+                leg(Stop.FAR_FLOWER_PREP, Stop.FAR_PARK));
         register(leg(Stop.SIDE_FLOWER, Stop.SIDE_FLOWER_PREP),
-                leg(Stop.SIDE_FLOWER_PREP, Stop.FAR_PARK, 32, 88));
-        register(leg(Stop.FAR_START, Stop.FAR_PARK, 41, 108));
+                leg(Stop.SIDE_FLOWER_PREP, Stop.FAR_PARK));
+        register(leg(Stop.FAR_START, Stop.FAR_PARK));
 
-        register(leg(Stop.CLOSE_SHOT, Stop.CLOSE_PARK, 30, 32));
-        register(leg(Stop.FAR_SHOT, Stop.CLOSE_PARK, 30, 102));
-        register(leg(Stop.FAR_START, Stop.CLOSE_PARK, 35, 106));
-        register(leg(Stop.GARDEN, Stop.GARDEN_PREP), leg(Stop.GARDEN_PREP, Stop.CLOSE_PARK, 26, 42, 26, 73));
+        register(leg(Stop.CLOSE_SHOT, Stop.CLOSE_PARK));
+        register(leg(Stop.FAR_SHOT, Stop.CLOSE_PARK));
+        register(leg(Stop.FAR_START, Stop.CLOSE_PARK));
+        register(leg(Stop.GARDEN, Stop.GARDEN_PREP), leg(Stop.GARDEN_PREP, Stop.CLOSE_PARK, 21, 46.5));
         register(leg(Stop.FAR_FLOWER, Stop.FAR_FLOWER_PREP),
                 leg(Stop.FAR_FLOWER_PREP, Stop.CLOSE_PARK, 27, 96));
         register(leg(Stop.SIDE_FLOWER, Stop.SIDE_FLOWER_PREP),
@@ -165,7 +176,7 @@ public final class TwoTipRoutes {
     }
 
     public static Stop start(TwoTipPlan.Hive side) {
-        return side == TwoTipPlan.Hive.CLOSE ? Stop.CLOSE_SHOT : Stop.FAR_START;
+        return side == TwoTipPlan.Hive.CLOSE ? Stop.CLOSE_START : Stop.FAR_START;
     }
 
     public static Stop shooting(TwoTipPlan.Hive hive) {

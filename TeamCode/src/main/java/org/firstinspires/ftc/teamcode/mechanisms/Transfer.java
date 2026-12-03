@@ -13,7 +13,7 @@ public class Transfer implements Mechanism {
     public static final double ticksPerRevolution = 28.0;
 
     public static volatile double openPosition = 0.5;
-    public static volatile double blockedPosition = 0.17;
+    public static volatile double blockedPosition = 0.25;
 
     public static volatile double kP = 0.000002;
     public static volatile double kI = 0.0;

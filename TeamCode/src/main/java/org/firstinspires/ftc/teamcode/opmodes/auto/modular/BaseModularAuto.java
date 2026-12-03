@@ -6,6 +6,7 @@ import com.bylazar.configurables.annotations.Configurable;
 import com.pedropathing.ivy.Command;
 import com.pedropathing.ivy.commands.Commands;
 import com.pedropathing.math.Pose;
+import com.pedropathing.paths.Path;
 import com.skeletonarmy.marrow.prompts.MultiOptionPrompt;
 import com.skeletonarmy.marrow.prompts.OptionPrompt;
 import com.skeletonarmy.marrow.prompts.Prompter;
@@ -23,6 +24,7 @@ import org.firstinspires.ftc.teamcode.opmodes.auto.modular.TwoTipPlan.Hive;
 import org.firstinspires.ftc.teamcode.opmodes.auto.modular.TwoTipPlan.Mode;
 import org.firstinspires.ftc.teamcode.opmodes.auto.modular.TwoTipPlan.Pickup;
 import org.firstinspires.ftc.teamcode.opmodes.auto.modular.TwoTipRoutes.Stop;
+import org.firstinspires.ftc.teamcode.pedro.Constants;
 import org.firstinspires.ftc.teamcode.util.Alliance;
 import org.firstinspires.ftc.teamcode.util.Calculations;
 import org.firstinspires.ftc.teamcode.util.HiveTarget;
@@ -34,7 +36,9 @@ public abstract class BaseModularAuto extends BaseAuto {
     public static volatile double feedMs = 1000;
     public static volatile double tipObservationMs = 500;
     private static final double STOP_AFTER_MS = 30_000;
+    private static final double FAR_HANDOFF_WAIT_MS = 15_000;
     private static final double MIN_TIME_FOR_CYCLE_MS = 7_500;
+    private static final double FLOWER_APPROACH_SPEED_IN_PER_SEC = 15.0;
 
     protected final Alliance alliance;
     private final Prompter prompter;
@@ -50,6 +54,7 @@ public abstract class BaseModularAuto extends BaseAuto {
     private boolean alignedWithVision;
     private boolean aborted;
     private boolean shotUnavailable;
+    private boolean farHiveSeenDuringHandoff;
     private int pickupIndex;
     private double pickupDwell;
     private double feedDuration;
@@ -66,8 +71,7 @@ public abstract class BaseModularAuto extends BaseAuto {
                 Hive.CLOSE,
                 Hive.FAR,
                 Mode.SOLO,
-                Arrays.asList(Pickup.GARDEN, Pickup.FAR_FLOWER, Pickup.SIDE_FLOWER),
-                1
+                Arrays.asList(Pickup.GARDEN, Pickup.FAR_FLOWER, Pickup.SIDE_FLOWER)
         );
 
         prompter = new Prompter(telemetry, gamepad1, gamepad2);
@@ -77,24 +81,21 @@ public abstract class BaseModularAuto extends BaseAuto {
         prompter.prompt("Pickups", new MultiOptionPrompt<>(
                 "Optional pickups IN ORDER; DONE with none = shoot and park", false, true, 3,
                 Pickup.GARDEN, Pickup.FAR_FLOWER, Pickup.SIDE_FLOWER));
-        prompter.prompt("Retries per hive", new OptionPrompt<>(
-                "Extra attempts per hive after reloading", 1, 0, 2, 3));
         prompter.showSummary().onComplete(() -> applyPlanConfiguration(
                 prompter.get("Start side"),
                 prompter.get("Park side"),
                 prompter.get("Auto type"),
-                prompter.getOrDefault("Pickups", Collections.emptyList()),
-                prompter.get("Retries per hive")
+                prompter.getOrDefault("Pickups", Collections.emptyList())
         ));
     }
 
     private void applyPlanConfiguration(Hive startSide, Hive parkSide, Mode mode,
-                                        List<Pickup> selectedPickups, int retries) {
+                                        List<Pickup> selectedPickups) {
         this.startSide = startSide;
         this.parkSide = parkSide;
         this.mode = mode;
         this.pickups = new ArrayList<>(selectedPickups);
-        this.plan = new TwoTipPlan(retries);
+        this.plan = new TwoTipPlan();
         this.location = TwoTipRoutes.start(startSide);
         this.hive = mode.firstHive(startSide);
         this.status = "Configured: Start " + startSide + "; " + mode + "; park " + parkSide;
@@ -139,8 +140,10 @@ public abstract class BaseModularAuto extends BaseAuto {
         sequential(
                 initAuto(),
                 Commands.instant(this::aimAtHive),
-                Commands.lazy(() -> hive == startSide ? skip() : travel(TwoTipRoutes.shooting(hive))),
-                Commands.lazy(() -> aborted ? skip() : shootAndCheck()),
+                Commands.lazy(() -> hive == startSide
+                        ? Commands.instant(() -> setShotSpeed(startPose))
+                        : travelToShot()),
+                Commands.lazy(() -> aborted ? skip() : shootAndCheck(startSide == Hive.FAR && hive == Hive.FAR)),
                 Commands.lazy(this::nextCycle),
                 Commands.lazy(this::park)
         ).raceWith(Commands.waitMs(STOP_AFTER_MS)).then(
@@ -170,7 +173,7 @@ public abstract class BaseModularAuto extends BaseAuto {
                 collect(pickup),
                 Commands.lazy(() -> aborted || elapsedMs() >= STOP_AFTER_MS - MIN_TIME_FOR_CYCLE_MS ? skip()
                         : sequential(
-                                travel(TwoTipRoutes.shooting(hive)),
+                                travelToShot(),
                                 Commands.lazy(() -> aborted || elapsedMs() >= STOP_AFTER_MS
                                         ? skip() : shootAndCheck()),
                                 Commands.lazy(this::nextCycle)))
@@ -199,6 +202,12 @@ public abstract class BaseModularAuto extends BaseAuto {
         robot.limelight.setPipeline(TurretConfig.pipeline);
     }
 
+    private Command travelToShot() {
+        Stop destination = TwoTipRoutes.shooting(hive);
+        Pose plannedPose = TwoTipRoutes.transformPose(destination.pose, alliance);
+        return sequential(Commands.instant(() -> setShotSpeed(plannedPose)), travel(destination));
+    }
+
     private Command travel(Stop destination) {
         return Commands.lazy(() -> aborted ? skip()
                 : sequential(routes.between(location, destination).stream()
@@ -209,8 +218,12 @@ public abstract class BaseModularAuto extends BaseAuto {
     private Command travelLeg(TwoTipRoutes.Leg leg) {
         return Commands.lazy(() -> {
             if (aborted) return skip();
+            Path path = leg.path(follower.pose(), alliance);
+            if (leg.to == Stop.FAR_FLOWER || leg.to == Stop.SIDE_FLOWER) {
+                path = path.with(Constants.foresightConfig.maxVelocityConstraint.at(FLOWER_APPROACH_SPEED_IN_PER_SEC));
+            }
             return sequential(
-                    followPath(leg.path(follower.pose(), alliance), leg.to.toString()),
+                    followPath(path, leg.to.toString()),
                     Commands.instant(() -> {
                         PathResult result = robot.drivetrain.getLastPathResult();
                         if (result != PathResult.COMPLETED) {
@@ -240,31 +253,59 @@ public abstract class BaseModularAuto extends BaseAuto {
     }
 
     private Command shootAndCheck() {
+        return shootAndCheck(false);
+    }
+
+    private Command shootAndCheck(boolean waitForFarHandoff) {
+        double readinessMs = waitForFarHandoff ? FAR_HANDOFF_WAIT_MS : 1500;
         return sequential(
                 Commands.instant(() -> {
-                    status = "Aiming at " + hive;
+                    status = waitForFarHandoff ? "Waiting for far hive handoff" : "Aiming at " + hive;
+                    farHiveSeenDuringHandoff = false;
                     robot.drivetrain.stopImmediately();
                     alignedSinceNanos = 0;
-                    HiveTarget expected = getTargetHive(hive);
-                    Pose current = follower.pose();
-                    double dist = Math.hypot(expected.x - current.x(), expected.y - current.y());
-                    double speed = Double.isFinite(dist) && dist > 10 ? Calculations.velocity(dist) : Shooter.defaultRPM;
-                    robot.shooter.setVelocity(speed);
+                    setShotSpeed(follower.pose());
                 }),
                 Commands.waitUntil(() -> {
                     HiveView view = alignedHiveView();
+                    if (waitForFarHandoff) {
+                        farHiveSeenDuringHandoff |= view == HiveView.VISIBLE;
+                        return view == HiveView.VISIBLE && robot.shooter.isReady();
+                    }
                     return view == HiveView.NO_TAGS || (view == HiveView.VISIBLE && robot.shooter.isReady());
-                }).raceWith(Commands.waitMs(1500)),
+                }).raceWith(Commands.waitMs(readinessMs)),
                 Commands.lazy(() -> {
                     HiveView view = alignedHiveView();
-                    if (view == HiveView.NO_TAGS) return skipTippedHive();
                     if (view == HiveView.VISIBLE && robot.shooter.isReady()) return shoot();
+                    if (waitForFarHandoff && !farHiveSeenDuringHandoff && view != HiveView.VISIBLE) {
+                        return shootCloseAfterHandoffTimeout();
+                    }
+                    if (!waitForFarHandoff && view == HiveView.NO_TAGS) return skipTippedHive();
                     shotUnavailable = true;
                     lastTip = hive + ": " + view;
                     status = "Aim, tag or speed unavailable; parking with current load";
                     return skip();
                 })
         );
+    }
+
+    private Command shootCloseAfterHandoffTimeout() {
+        hive = Hive.CLOSE;
+        if (mode == Mode.PARTNER_FAR) mode = Mode.PARTNER_CLOSE;
+        lastTip = "Far hive not seen in 15 s; taking preload to close hive";
+        return sequential(
+                Commands.instant(this::aimAtHive),
+                travelToShot(),
+                Commands.lazy(() -> aborted ? skip() : shootAndCheck())
+        );
+    }
+
+    private void setShotSpeed(Pose pose) {
+        HiveTarget target = getTargetHive(hive);
+        double distance = Math.hypot(target.x - pose.x(), target.y - pose.y());
+        double rpm = Double.isFinite(distance) && distance > 10
+                ? Calculations.velocity(distance) : Shooter.defaultRPM;
+        robot.shooter.setVelocity(rpm);
     }
 
     private HiveView alignedHiveView() {
@@ -283,7 +324,7 @@ public abstract class BaseModularAuto extends BaseAuto {
         hive = next;
         return sequential(
                 Commands.instant(this::aimAtHive),
-                travel(TwoTipRoutes.shooting(hive)),
+                travelToShot(),
                 Commands.lazy(() -> aborted ? skip() : shootAndCheck())
         );
     }

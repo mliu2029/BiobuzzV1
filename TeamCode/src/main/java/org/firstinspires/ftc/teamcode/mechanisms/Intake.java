@@ -9,9 +9,9 @@ import dev.nextftc.units.Units;
 
 @Configurable
 public class Intake implements Mechanism {
-    public static volatile double stallCurrentAmps = 100;
+    public static volatile double stallCurrentAmps = 5;
     public static volatile double stallVelocityRadPerSec = 5.0;
-    public static volatile double stallDwellMs = 250.0;
+    public static volatile double stallDwellMs = 2000.0;
 
     private final NextMotor intake = new NextMotor("intake");
     private boolean initialized;

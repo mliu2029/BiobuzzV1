@@ -1,28 +1,33 @@
 {
   "nodes": {
-    "CLOSE_SHOT": [
+    "CLOSE_START": [
       53.0036,
-      6.0788,
+      9.0,
+      90.0
+    ],
+    "CLOSE_SHOT": [
+      29.23,
+      18.08,
       90.0
     ],
     "FAR_START": [
-      64.2742,
-      134.4415,
+      30.257825,
+      132.73728,
       270.0
     ],
     "GARDEN_PREP": [
-      6.5879,
+      9.5,
       16.2961,
       270.0
     ],
     "GARDEN": [
-      6.469,
-      7.35,
+      7.75,
+      8.5,
       270.0
     ],
     "FAR_SHOT": [
-      58.878,
-      128.2045,
+      29.23,
+      123.42,
       270.0
     ],
     "FAR_FLOWER_PREP": [
@@ -51,7 +56,7 @@
       0
     ],
     "FAR_PARK": [
-      12,
+      12.0,
       118.64,
       0
     ]
@@ -61,13 +66,7 @@
       {
         "a": "CLOSE_SHOT",
         "b": "GARDEN_PREP",
-        "c": [
-          [
-            30.7223,
-            33.5367,
-            0.0
-          ]
-        ]
+        "c": []
       },
       {
         "a": "GARDEN_PREP",
@@ -79,18 +78,7 @@
       {
         "a": "CLOSE_SHOT",
         "b": "FAR_SHOT",
-        "c": [
-          [
-            24.0,
-            38.0,
-            0.0
-          ],
-          [
-            25.0,
-            103.0,
-            0.0
-          ]
-        ]
+        "c": []
       }
     ],
     "CLOSE_SHOT>FAR_FLOWER": [
@@ -99,13 +87,8 @@
         "b": "FAR_FLOWER_PREP",
         "c": [
           [
-            20.0,
-            38.0,
-            0.0
-          ],
-          [
-            25.0,
-            99.0,
+            22.5,
+            102.0,
             0.0
           ]
         ]
@@ -120,13 +103,7 @@
       {
         "a": "CLOSE_SHOT",
         "b": "SIDE_FLOWER_PREP",
-        "c": [
-          [
-            25.0,
-            21.0,
-            0.0
-          ]
-        ]
+        "c": []
       },
       {
         "a": "SIDE_FLOWER_PREP",
@@ -138,67 +115,28 @@
       {
         "a": "CLOSE_SHOT",
         "b": "CLOSE_PARK",
-        "c": [
-          [
-            30,
-            32,
-            0
-          ]
-        ]
+        "c": []
       }
     ],
     "CLOSE_SHOT>FAR_PARK": [
       {
         "a": "CLOSE_SHOT",
         "b": "FAR_PARK",
-        "c": [
-          [
-            25.0,
-            32.0,
-            0.0
-          ],
-          [
-            30.0,
-            90.0,
-            0.0
-          ]
-        ]
+        "c": []
       }
     ],
     "FAR_START>CLOSE_SHOT": [
       {
         "a": "FAR_START",
         "b": "CLOSE_SHOT",
-        "c": [
-          [
-            25.0,
-            103.0,
-            0.0
-          ],
-          [
-            24.0,
-            38.0,
-            0.0
-          ]
-        ]
+        "c": []
       }
     ],
     "FAR_START>GARDEN": [
       {
         "a": "FAR_START",
         "b": "GARDEN_PREP",
-        "c": [
-          [
-            24.0,
-            112.0,
-            0.0
-          ],
-          [
-            18.0,
-            45.0,
-            0.0
-          ]
-        ]
+        "c": []
       },
       {
         "a": "GARDEN_PREP",
@@ -212,8 +150,8 @@
         "b": "FAR_FLOWER_PREP",
         "c": [
           [
-            53.0,
-            115.0,
+            31.5,
+            130.5,
             0.0
           ]
         ]
@@ -228,13 +166,7 @@
       {
         "a": "FAR_START",
         "b": "SIDE_FLOWER_PREP",
-        "c": [
-          [
-            29.0,
-            101.0,
-            0.0
-          ]
-        ]
+        "c": []
       },
       {
         "a": "SIDE_FLOWER_PREP",
@@ -246,26 +178,14 @@
       {
         "a": "FAR_START",
         "b": "CLOSE_PARK",
-        "c": [
-          [
-            35,
-            106,
-            0
-          ]
-        ]
+        "c": []
       }
     ],
     "FAR_START>FAR_PARK": [
       {
         "a": "FAR_START",
         "b": "FAR_PARK",
-        "c": [
-          [
-            41.0,
-            108.0,
-            0.0
-          ]
-        ]
+        "c": []
       }
     ],
     "GARDEN>CLOSE_SHOT": [
@@ -277,13 +197,7 @@
       {
         "a": "GARDEN_PREP",
         "b": "CLOSE_SHOT",
-        "c": [
-          [
-            30.7223,
-            33.5367,
-            0.0
-          ]
-        ]
+        "c": []
       }
     ],
     "GARDEN>FAR_SHOT": [
@@ -295,13 +209,7 @@
       {
         "a": "GARDEN_PREP",
         "b": "FAR_SHOT",
-        "c": [
-          [
-            23.0036,
-            98.1166,
-            0.0
-          ]
-        ]
+        "c": []
       }
     ],
     "GARDEN>CLOSE_PARK": [
@@ -315,14 +223,9 @@
         "b": "CLOSE_PARK",
         "c": [
           [
-            26,
-            42,
-            0
-          ],
-          [
-            26,
-            73,
-            0
+            21.0,
+            46.5,
+            0.0
           ]
         ]
       }
@@ -338,13 +241,8 @@
         "b": "FAR_PARK",
         "c": [
           [
-            27.0,
-            40.0,
-            0.0
-          ],
-          [
-            30.0,
-            93.0,
+            21.0,
+            46.5,
             0.0
           ]
         ]
@@ -354,13 +252,7 @@
       {
         "a": "FAR_SHOT",
         "b": "GARDEN_PREP",
-        "c": [
-          [
-            23.0036,
-            98.1166,
-            0.0
-          ]
-        ]
+        "c": []
       },
       {
         "a": "GARDEN_PREP",
@@ -372,13 +264,7 @@
       {
         "a": "FAR_SHOT",
         "b": "FAR_FLOWER_PREP",
-        "c": [
-          [
-            51.4368,
-            113.8484,
-            0.0
-          ]
-        ]
+        "c": []
       },
       {
         "a": "FAR_FLOWER_PREP",
@@ -390,13 +276,7 @@
       {
         "a": "FAR_SHOT",
         "b": "SIDE_FLOWER_PREP",
-        "c": [
-          [
-            28.7152,
-            98.3556,
-            0.0
-          ]
-        ]
+        "c": []
       },
       {
         "a": "SIDE_FLOWER_PREP",
@@ -408,26 +288,21 @@
       {
         "a": "FAR_SHOT",
         "b": "CLOSE_PARK",
-        "c": [
-          [
-            30,
-            102,
-            0
-          ]
-        ]
+        "c": []
+      }
+    ],
+    "FAR_SHOT>CLOSE_SHOT": [
+      {
+        "a": "FAR_SHOT",
+        "b": "CLOSE_SHOT",
+        "c": []
       }
     ],
     "FAR_SHOT>FAR_PARK": [
       {
         "a": "FAR_SHOT",
         "b": "FAR_PARK",
-        "c": [
-          [
-            40.278,
-            111.0821,
-            0.0
-          ]
-        ]
+        "c": []
       }
     ],
     "FAR_FLOWER>CLOSE_SHOT": [
@@ -441,13 +316,8 @@
         "b": "CLOSE_SHOT",
         "c": [
           [
-            25.0,
-            99.0,
-            0.0
-          ],
-          [
-            20.0,
-            38.0,
+            22.5,
+            102.0,
             0.0
           ]
         ]
@@ -462,13 +332,7 @@
       {
         "a": "FAR_FLOWER_PREP",
         "b": "FAR_SHOT",
-        "c": [
-          [
-            51.4368,
-            113.8484,
-            0.0
-          ]
-        ]
+        "c": []
       }
     ],
     "FAR_FLOWER>CLOSE_PARK": [
@@ -482,9 +346,9 @@
         "b": "CLOSE_PARK",
         "c": [
           [
-            27,
-            96,
-            0
+            27.0,
+            96.0,
+            0.0
           ]
         ]
       }
@@ -498,13 +362,7 @@
       {
         "a": "FAR_FLOWER_PREP",
         "b": "FAR_PARK",
-        "c": [
-          [
-            28.0,
-            104.0,
-            0.0
-          ]
-        ]
+        "c": []
       }
     ],
     "SIDE_FLOWER>CLOSE_SHOT": [
@@ -516,13 +374,7 @@
       {
         "a": "SIDE_FLOWER_PREP",
         "b": "CLOSE_SHOT",
-        "c": [
-          [
-            25.0,
-            21.0,
-            0.0
-          ]
-        ]
+        "c": []
       }
     ],
     "SIDE_FLOWER>FAR_SHOT": [
@@ -534,13 +386,7 @@
       {
         "a": "SIDE_FLOWER_PREP",
         "b": "FAR_SHOT",
-        "c": [
-          [
-            28.7152,
-            98.3556,
-            0.0
-          ]
-        ]
+        "c": []
       }
     ],
     "SIDE_FLOWER>CLOSE_PARK": [
@@ -554,9 +400,9 @@
         "b": "CLOSE_PARK",
         "c": [
           [
-            27,
-            76,
-            0
+            27.0,
+            76.0,
+            0.0
           ]
         ]
       }
@@ -570,10 +416,101 @@
       {
         "a": "SIDE_FLOWER_PREP",
         "b": "FAR_PARK",
+        "c": []
+      }
+    ],
+    "CLOSE_START>GARDEN": [
+      {
+        "a": "CLOSE_START",
+        "b": "GARDEN_PREP",
         "c": [
           [
+            46.5,
+            22.0,
+            0.0
+          ]
+        ]
+      },
+      {
+        "a": "GARDEN_PREP",
+        "b": "GARDEN",
+        "c": []
+      }
+    ],
+    "CLOSE_START>FAR_FLOWER": [
+      {
+        "a": "CLOSE_START",
+        "b": "FAR_FLOWER_PREP",
+        "c": [
+          [
+            50.0,
             32.0,
-            88.0,
+            0.0
+          ],
+          [
+            75.0,
+            68.0,
+            0.0
+          ],
+          [
+            60.0,
+            107.0,
+            0.0
+          ]
+        ]
+      },
+      {
+        "a": "FAR_FLOWER_PREP",
+        "b": "FAR_FLOWER",
+        "c": []
+      }
+    ],
+    "CLOSE_START>SIDE_FLOWER": [
+      {
+        "a": "CLOSE_START",
+        "b": "SIDE_FLOWER_PREP",
+        "c": []
+      },
+      {
+        "a": "SIDE_FLOWER_PREP",
+        "b": "SIDE_FLOWER",
+        "c": []
+      }
+    ],
+    "CLOSE_START>FAR_SHOT": [
+      {
+        "a": "CLOSE_START",
+        "b": "FAR_SHOT",
+        "c": [
+          [
+            15.0,
+            60.0,
+            0.0
+          ]
+        ]
+      }
+    ],
+    "CLOSE_START>FAR_PARK": [
+      {
+        "a": "CLOSE_START",
+        "b": "FAR_PARK",
+        "c": [
+          [
+            25.5,
+            40.5,
+            0.0
+          ]
+        ]
+      }
+    ],
+    "CLOSE_START>CLOSE_PARK": [
+      {
+        "a": "CLOSE_START",
+        "b": "CLOSE_PARK",
+        "c": [
+          [
+            26.0,
+            32.0,
             0.0
           ]
         ]

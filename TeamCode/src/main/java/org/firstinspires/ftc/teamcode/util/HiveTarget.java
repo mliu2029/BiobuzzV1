@@ -1,10 +1,10 @@
 package org.firstinspires.ftc.teamcode.util;
 
 public enum HiveTarget {
-    RED_CLOSE(58.01, 54.30, 34),
-    BLUE_CLOSE(83.51, 54.30, 38),
-    RED_FAR(58.01, 87.20, 30),
-    BLUE_FAR(83.51, 87.20, 42);
+        RED_CLOSE(58.01, 54.30, 34),
+        BLUE_CLOSE(83.51, 54.30, 38),
+        RED_FAR(58.01, 87.20, 30),
+        BLUE_FAR(83.51, 87.20, 42);
 
     public final double x;
     public final double y;

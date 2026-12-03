@@ -9,6 +9,7 @@ import com.pedropathing.math.Pose;
 import com.pedropathing.paths.Path;
 import dev.nextftc.robot.triggers.CommandGamepad;
 import dev.nextftc.v2.pedro.PedroMechanism;
+import java.util.function.BooleanSupplier;
 
 public class Drivetrain {
     private static final long PATH_TIMEOUT_NANOS = 5_000_000_000L;
@@ -29,16 +30,14 @@ public class Drivetrain {
         pathResult = PathResult.NOT_STARTED;
     }
 
-    public Command drive(CommandGamepad driver) {
-        return pedro.infinite(() -> pedro.follower().manual(driverPowers(driver)))
-                .setEnd(condition -> stopImmediately());
-    }
-
-    public Command driveFieldCentric(CommandGamepad driver, double driverForwardHeading) {
+    public Command drive(CommandGamepad driver, BooleanSupplier fieldCentric, double driverForwardHeading) {
         return pedro.infinite(() -> {
             Follower follower = pedro.follower();
-            follower.manual(ManualDrive.fieldCentric(
-                    driverPowers(driver), follower.pose().heading() - driverForwardHeading));
+            DrivePowers powers = driverPowers(driver);
+            if (fieldCentric.getAsBoolean()) {
+                powers = ManualDrive.fieldCentric(powers, follower.pose().heading() - driverForwardHeading);
+            }
+            follower.manual(powers);
         }).setEnd(condition -> stopImmediately());
     }
 
