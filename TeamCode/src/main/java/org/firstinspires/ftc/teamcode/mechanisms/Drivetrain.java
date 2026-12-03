@@ -43,7 +43,7 @@ public class Drivetrain {
 
     public static DrivePowers driverPowers(CommandGamepad driver) {
         return new DrivePowers(-driver.leftStickY().getValue(), -driver.leftStickX().getValue(),
-                -driver.rightStickX().getValue() * 0.75);
+                -driver.rightStickX().getValue() );
     }
 
     public PathResult getLastPathResult() {

@@ -11,7 +11,7 @@ public final class TurretConfig {
     public static double encoderRevolutionsPerTurretRevolution = 92.0 / 30.0;
     public static int encoderDirection = -1;
     public static double minDegrees = -180;
-    public static double maxDegrees = 160;
+    public static double maxDegrees = 90;
     public static double p = 0.01;
     public static double i = 0;
     public static double d = 0.000125;
