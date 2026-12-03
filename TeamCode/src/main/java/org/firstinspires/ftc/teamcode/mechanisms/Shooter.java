@@ -18,7 +18,7 @@ public class Shooter implements Mechanism {
 
     public static volatile double defaultRPM = 3480.0;
 
-    public static volatile boolean bangBangEnabled = true;
+    public static volatile boolean bangBangEnabled = false;
     public static volatile double bangBangThresholdRPM = 300.0;
     public static volatile double bangBangPower = 1.0;
 

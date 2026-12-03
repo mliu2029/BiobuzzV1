@@ -9,9 +9,9 @@ import dev.nextftc.robot.Mechanism;
 @Configurable
 public class Ramp implements Mechanism {
     public static volatile double ramp1UpPosition = 0.4;
-    public static volatile double ramp1DownPosition = 0.93;
+    public static volatile double ramp1DownPosition = 0.99;
     public static volatile double ramp2UpPosition = 0.6;
-    public static volatile double ramp2DownPosition = 0.07;
+    public static volatile double ramp2DownPosition = 0.01;
     private final NextServo ramp1 = new NextServo("ramp1");
     private final NextServo ramp2 = new NextServo("ramp2");
     private boolean raised = false;
