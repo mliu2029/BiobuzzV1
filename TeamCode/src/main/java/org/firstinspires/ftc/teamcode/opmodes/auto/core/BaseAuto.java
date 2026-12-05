@@ -43,9 +43,13 @@ public abstract class BaseAuto extends NextOpMode {
     }
 
     public Command followPath(Path path, String name) {
+        return followPath(robot.drivetrain.followPath(path), name);
+    }
+
+    protected final Command followPath(Command drive, String name) {
         return sequential(
                 Commands.instant(() -> currentPath = name),
-                robot.drivetrain.followPath(path)
+                drive
         );
     }
 

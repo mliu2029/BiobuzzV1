@@ -3,6 +3,7 @@ package org.firstinspires.ftc.teamcode.opmodes.auto.modular;
 import static com.pedropathing.ivy.groups.Groups.sequential;
 
 import com.bylazar.configurables.annotations.Configurable;
+import com.pedropathing.api.Paths;
 import com.pedropathing.ivy.Command;
 import com.pedropathing.ivy.commands.Commands;
 import com.pedropathing.math.Pose;
@@ -32,17 +33,25 @@ import org.firstinspires.ftc.teamcode.util.TurretConfig;
 
 @Configurable
 public abstract class BaseModularAuto extends BaseAuto {
-    public static volatile double collectionDwellMs = 600;
-    public static volatile double feedMs = 1200;
-    public static volatile double tipObservationMs = 500;
+    private static final int DEFAULT_GARDEN_WALL_STALL_MS = 50;
+    private static final double DEFAULT_GARDEN_WALL_APPROACH_RANGE_IN = 6.0;
+    private static final int DEFAULT_FLOWER_STALL_MS = 500;
+    public static volatile double collectionDwellMs = 300;
+    public static volatile double feedMs = 1750;
+    public static volatile double tipObservationMs = 100;
+    public static volatile int gardenWallStallMs = DEFAULT_GARDEN_WALL_STALL_MS;
+    public static volatile double gardenWallApproachRangeInches = DEFAULT_GARDEN_WALL_APPROACH_RANGE_IN;
+    public static volatile int flowerStallMs = DEFAULT_FLOWER_STALL_MS;
     private static final double STOP_AFTER_MS = 30_000;
     private static final double FAR_HANDOFF_WAIT_MS = 15_000;
     private static final double SHOT_READINESS_MS = 100;
     private static final double MIN_TIME_FOR_CYCLE_MS = 7_500;
     private static final double HIVE_CHECK_WINDOW_DEGREES = 60.0;
-    private static final double GARDEN_DWELL_MS = 500;
-    private static final double GARDEN_APPROACH_SPEED_IN_PER_SEC = 20;
-    private static final double FLOWER_APPROACH_SPEED_IN_PER_SEC = 30;
+    private static final double GARDEN_DWELL_MS = 100;
+    private static final double GARDEN_APPROACH_SPEED_IN_PER_SEC = 50;
+    private static final double FLOWER_APPROACH_SPEED_IN_PER_SEC = 60;
+    private static final double SIDE_FLOWER_BACKUP_INCHES = 3.0;
+    private static final double SIDE_FLOWER_ADJUSTMENT_SPEED_IN_PER_SEC = 30.0;
 
     protected final Alliance alliance;
     private final Prompter prompter;
@@ -233,11 +242,33 @@ public abstract class BaseModularAuto extends BaseAuto {
                 }),
                 travel(TwoTipRoutes.pickup(pickup)),
                 Commands.lazy(() -> aborted ? skip() : sequential(
+                        pickup == Pickup.SIDE_FLOWER ? adjustAtSideFlower() : skip(),
                         Commands.instant(() -> {
                             if (garden) robot.drivetrain.stopImmediately();
                         }),
                         Commands.waitMs(dwellMs)))
         ));
+    }
+
+    private Command adjustAtSideFlower() {
+        Pose pickupPose = follower.pose();
+        double awayFromWall = alliance == Alliance.RED ? SIDE_FLOWER_BACKUP_INCHES : -SIDE_FLOWER_BACKUP_INCHES;
+        Pose backupPose = new Pose(pickupPose.x() + awayFromWall, pickupPose.y(), pickupPose.heading());
+        return sequential(
+                sideFlowerAdjustment(pickupPose, backupPose, "Side Flower backup"),
+                Commands.lazy(() -> robot.drivetrain.getLastPathResult() == PathResult.COMPLETED
+                        ? sideFlowerAdjustment(follower.pose(), pickupPose, "Side Flower return")
+                        : skip()));
+    }
+
+    private Command sideFlowerAdjustment(Pose from, Pose to, String name) {
+        Path path = Paths.line(from, to).linear(from, to)
+                .with(Constants.foresightConfig.maxVelocityConstraint.at(SIDE_FLOWER_ADJUSTMENT_SPEED_IN_PER_SEC));
+        return sequential(
+                followPath(robot.drivetrain.followPath(path, DEFAULT_FLOWER_STALL_MS), name),
+                Commands.instant(() -> {
+                    if (robot.drivetrain.getLastPathResult() == PathResult.TIMED_OUT) lastPathTimeout = name;
+                }));
     }
 
     private void aimAtHive() {
@@ -263,13 +294,23 @@ public abstract class BaseModularAuto extends BaseAuto {
         return Commands.lazy(() -> {
             if (aborted) return skip();
             Path path = leg.path(follower.pose(), alliance);
+            Command drive;
             if (leg.to == Stop.GARDEN) {
                 path = path.with(Constants.foresightConfig.maxVelocityConstraint.at(GARDEN_APPROACH_SPEED_IN_PER_SEC));
+                int stallMs = gardenWallStallMs;
+                double range = gardenWallApproachRangeInches;
+                drive = robot.drivetrain.followPath(path,
+                        stallMs > 0 ? stallMs : DEFAULT_GARDEN_WALL_STALL_MS,
+                        Double.isFinite(range) && range > 0 ? range : DEFAULT_GARDEN_WALL_APPROACH_RANGE_IN);
             } else if (leg.to == Stop.FAR_FLOWER || leg.to == Stop.SIDE_FLOWER) {
                 path = path.with(Constants.foresightConfig.maxVelocityConstraint.at(FLOWER_APPROACH_SPEED_IN_PER_SEC));
+                int stallMs = flowerStallMs;
+                drive = robot.drivetrain.followPath(path, stallMs > 0 ? stallMs : DEFAULT_FLOWER_STALL_MS);
+            } else {
+                drive = robot.drivetrain.followPath(path);
             }
             return sequential(
-                    followPath(path, leg.to.toString()),
+                    followPath(drive, leg.to.toString()),
                     Commands.instant(() -> {
                         PathResult result = robot.drivetrain.getLastPathResult();
                         if (result != PathResult.COMPLETED && result != PathResult.TIMED_OUT) {

@@ -73,6 +73,9 @@ on the outside of the hive, with direct drives to the Garden and side-flower
 approaches and to either park. From the far start to the close shooting pose,
 the route stays outside the hive. Travel between the shooting poses and the
 close-start crossover to the far shot also stay outside the hive. The direct
+close-shot to far-shot crossover keeps the same endpoints and turns the chassis
+25° while driving forward. It arrives at 65° on Red or 245° on Blue, with the
+turret aiming back at the far hive. The direct
 close-start route to the far flower still passes under the alliance hive.
 The halfway line is X = 70.75 inches.
 

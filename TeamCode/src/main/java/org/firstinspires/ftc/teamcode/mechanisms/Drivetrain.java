@@ -1,5 +1,6 @@
 package org.firstinspires.ftc.teamcode.mechanisms;
 
+import com.bylazar.configurables.annotations.Configurable;
 import com.pedropathing.drivetrain.DrivePowers;
 import com.pedropathing.follower.Follower;
 import com.pedropathing.follower.ManualDrive;
@@ -12,9 +13,12 @@ import dev.nextftc.v2.pedro.PedroMechanism;
 import java.util.function.BooleanSupplier;
 import org.firstinspires.ftc.teamcode.util.Calculations;
 
+@Configurable
 public class Drivetrain {
-    private static final long PATH_TIMEOUT_NANOS = 5_000_000_000L;
-    private static final long PATH_STALL_TIMEOUT_NANOS = 2_000_000_000L;
+    private static final int DEFAULT_PATH_STALL_TIMEOUT_MS = 2000;
+    private static final int DEFAULT_PATH_MAX_DURATION_MS = 5000;
+    public static volatile int pathStallTimeoutMs = DEFAULT_PATH_STALL_TIMEOUT_MS;
+    public static volatile int pathMaxDurationMs = DEFAULT_PATH_MAX_DURATION_MS;
     private static final double PATH_PROGRESS_DISTANCE_IN = 1.0;
     private static final double PATH_PROGRESS_HEADING_DEGREES = 4.0;
     private static final long START_POSE_VERIFY_NANOS = 300_000_000L;
@@ -24,7 +28,10 @@ public class Drivetrain {
 
     private final PedroMechanism pedro;
     private long pathStartedNanos;
+    private long pathStallTimeoutNanos;
+    private long pathMaxDurationNanos;
     private long lastPathProgressNanos;
+    private long nearEndSinceNanos;
     private Pose lastPathProgressPose;
     private PathResult pathResult = PathResult.NOT_STARTED;
 
@@ -85,17 +92,37 @@ public class Drivetrain {
     }
 
     public Command followPath(Path path) {
+        return followPath(path, 0, 0);
+    }
+
+    public Command followPath(Path path, long nearEndStallMs, double nearEndDistanceInches) {
+        return followPath(path, 0, nearEndStallMs, nearEndDistanceInches);
+    }
+
+    public Command followPath(Path path, int stallTimeoutMs) {
+        return followPath(path, stallTimeoutMs, 0, 0);
+    }
+
+    private Command followPath(Path path, int stallTimeoutMs, long nearEndStallMs, double nearEndDistanceInches) {
         Follower follower = pedro.follower();
+        Pose endPose = nearEndStallMs > 0 ? path.endPose() : null;
+        long nearEndStallNanos = nearEndStallMs * 1_000_000L;
         return Command.build()
                 .setStart(() -> {
                     pathResult = PathResult.RUNNING;
+                    int stallMs = stallTimeoutMs > 0 ? stallTimeoutMs : pathStallTimeoutMs;
+                    int maxMs = pathMaxDurationMs;
+                    pathStallTimeoutNanos = (stallMs > 0 ? stallMs : DEFAULT_PATH_STALL_TIMEOUT_MS) * 1_000_000L;
+                    pathMaxDurationNanos = (maxMs > 0 ? maxMs : DEFAULT_PATH_MAX_DURATION_MS) * 1_000_000L;
                     pathStartedNanos = System.nanoTime();
                     lastPathProgressNanos = pathStartedNanos;
+                    nearEndSinceNanos = 0;
                     lastPathProgressPose = follower.pose();
                     follower.follow(path);
                 })
                 .setDone(() -> pathFinished(follower)
-                        || pathTimedOut(follower.pose(), System.nanoTime()))
+                        || pathTimedOut(follower.pose(), System.nanoTime(),
+                                endPose, nearEndDistanceInches, nearEndStallNanos))
                 .setEnd(condition -> {
                     if (condition == EndCondition.NATURALLY && pathFinished(follower)) {
                         pathResult = PathResult.COMPLETED;
@@ -107,15 +134,23 @@ public class Drivetrain {
                 .requiring(pedro);
     }
 
-    private boolean pathTimedOut(Pose pose, long nowNanos) {
+    private boolean pathTimedOut(Pose pose, long nowNanos, Pose endPose,
+                                 double nearEndDistanceInches, long nearEndStallNanos) {
         double headingChange = Calculations.normalize(Math.toDegrees(pose.heading() - lastPathProgressPose.heading()));
         if (pose.distance(lastPathProgressPose) >= PATH_PROGRESS_DISTANCE_IN
                 || Math.abs(headingChange) >= PATH_PROGRESS_HEADING_DEGREES) {
             lastPathProgressPose = pose;
             lastPathProgressNanos = nowNanos;
         }
-        return nowNanos - lastPathProgressNanos >= PATH_STALL_TIMEOUT_NANOS
-                || nowNanos - pathStartedNanos >= PATH_TIMEOUT_NANOS;
+        if (nowNanos - lastPathProgressNanos >= pathStallTimeoutNanos
+                || nowNanos - pathStartedNanos >= pathMaxDurationNanos) return true;
+
+        if (endPose == null || !(pose.distance(endPose) <= nearEndDistanceInches)) {
+            nearEndSinceNanos = 0;
+            return false;
+        }
+        if (nearEndSinceNanos == 0) nearEndSinceNanos = nowNanos;
+        return nowNanos - Math.max(lastPathProgressNanos, nearEndSinceNanos) >= nearEndStallNanos;
     }
 
     private static boolean pathFinished(Follower follower) {

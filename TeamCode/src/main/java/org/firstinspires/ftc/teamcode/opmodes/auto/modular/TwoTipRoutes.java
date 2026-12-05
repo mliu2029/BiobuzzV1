@@ -16,17 +16,19 @@ public final class TwoTipRoutes {
     public static final double FIELD_SIZE_INCHES = 141.5;
     private static final PoseFactory POSES = PoseFactory.degrees();
     private static final double GARDEN_LANE_X = 7;
+    private static final double CLOSE_TO_FAR_END_HEADING_DEGREES = 65.0;
     public enum Stop {
-        CLOSE_START(53.0036, 9.0, 90),
+        CLOSE_START(53.0036, 8.0, 90),
         CLOSE_SHOT(29.23, 18.08, 90),
+
         FAR_START(30.257825, 132.73728, 270),
         GARDEN_PREP(GARDEN_LANE_X, 18.2961, 270),
         GARDEN(GARDEN_LANE_X, 8.0, 270),
         FAR_SHOT(29.23, 123.42, 270),
         FAR_FLOWER_PREP(46.75, 118.75, 90),
-        FAR_FLOWER(46.2381, 129.15, 90),
+        FAR_FLOWER(45.2381, 129.15, 90),
         SIDE_FLOWER_PREP(23.4507, 47.1668, 180),
-        SIDE_FLOWER(10.5, 48.0662, 180),
+        SIDE_FLOWER(10.25, 48.0662, 180),
         CLOSE_PARK(12.71, 93.61, 0),
         FAR_PARK(12, 118.64, 0);
         public final Pose pose;
@@ -59,7 +61,12 @@ public final class TwoTipRoutes {
         }
 
         public Pose targetPose(Alliance alliance) {
-            return transformPose(to.pose, alliance);
+            Pose target = to.pose;
+            if (from == Stop.CLOSE_SHOT && to == Stop.FAR_SHOT) {
+                // Keep the chassis mostly forward on the crossover. The turret can aim back at the hive.
+                target = POSES.of(target.x(), target.y(), CLOSE_TO_FAR_END_HEADING_DEGREES);
+            }
+            return transformPose(target, alliance);
         }
 
         public Pose startPose(Alliance alliance) {
