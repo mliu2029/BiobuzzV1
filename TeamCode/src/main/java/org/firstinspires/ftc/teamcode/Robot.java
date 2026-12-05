@@ -66,10 +66,10 @@ public class Robot implements NextRobot {
     }
 
     public void initialize(HardwareMap hardwareMap) {
-        initialize(hardwareMap, null, 0.0, Pose.zero());
+        initialize(hardwareMap, null, null, Pose.zero());
     }
 
-    public void initialize(HardwareMap hardwareMap, Alliance alliance, double startingTurretDegrees,
+    public void initialize(HardwareMap hardwareMap, Alliance alliance, Integer turretZeroTicks,
                            Pose startingPose) {
         drivetrain.initialize(startingPose);
         shooter.initialize();
@@ -77,7 +77,7 @@ public class Robot implements NextRobot {
         intake.initialize();
         ramp.setRaised(true);
         if (alliance != null) {
-            turret.initialize(hardwareMap, alliance, startingTurretDegrees);
+            turret.initialize(hardwareMap, alliance, turretZeroTicks);
         } else {
             turret.stopImmediately();
         }

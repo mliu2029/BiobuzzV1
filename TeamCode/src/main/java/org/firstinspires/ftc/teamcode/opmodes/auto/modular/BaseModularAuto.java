@@ -32,13 +32,17 @@ import org.firstinspires.ftc.teamcode.util.TurretConfig;
 
 @Configurable
 public abstract class BaseModularAuto extends BaseAuto {
-    public static volatile double collectionDwellMs = 800;
-    public static volatile double feedMs = 1000;
+    public static volatile double collectionDwellMs = 600;
+    public static volatile double feedMs = 1200;
     public static volatile double tipObservationMs = 500;
     private static final double STOP_AFTER_MS = 30_000;
     private static final double FAR_HANDOFF_WAIT_MS = 15_000;
+    private static final double SHOT_READINESS_MS = 100;
     private static final double MIN_TIME_FOR_CYCLE_MS = 7_500;
-    private static final double FLOWER_APPROACH_SPEED_IN_PER_SEC = 15.0;
+    private static final double HIVE_CHECK_WINDOW_DEGREES = 60.0;
+    private static final double GARDEN_DWELL_MS = 500;
+    private static final double GARDEN_APPROACH_SPEED_IN_PER_SEC = 20;
+    private static final double FLOWER_APPROACH_SPEED_IN_PER_SEC = 30;
 
     protected final Alliance alliance;
     private final Prompter prompter;
@@ -53,7 +57,6 @@ public abstract class BaseModularAuto extends BaseAuto {
     private long alignedSinceNanos;
     private boolean alignedWithVision;
     private boolean aborted;
-    private boolean shotUnavailable;
     private boolean farHiveSeenDuringHandoff;
     private int pickupIndex;
     private double pickupDwell;
@@ -61,11 +64,16 @@ public abstract class BaseModularAuto extends BaseAuto {
     private double tipObservationDuration;
     private long startedNanos;
     private String status = "Complete Marrow Prompter before START (or defaults will be used)";
+    private String lastPathTimeout = "None";
+    private String lastShot = "No shot yet";
     private String lastTip = "No shot yet";
+    private String parkReason = "";
 
     protected BaseModularAuto(Robot robot, Alliance alliance) {
         super(robot);
         this.alliance = Objects.requireNonNull(alliance, "Alliance cannot be null");
+        // Initialize Pinpoint during INIT so calibration can settle before START.
+        robot.drivetrain.stopImmediately();
 
         applyPlanConfiguration(
                 Hive.CLOSE,
@@ -95,6 +103,10 @@ public abstract class BaseModularAuto extends BaseAuto {
         this.parkSide = parkSide;
         this.mode = mode;
         this.pickups = new ArrayList<>(selectedPickups);
+        int farFlowerIndex = pickups.indexOf(Pickup.FAR_FLOWER);
+        if (mode == Mode.PARTNER_FAR && farFlowerIndex >= 0) {
+            pickups.add(farFlowerIndex + 1, Pickup.FAR_FLOWER);
+        }
         this.plan = new TwoTipPlan();
         this.location = TwoTipRoutes.start(startSide);
         this.hive = mode.firstHive(startSide);
@@ -115,6 +127,7 @@ public abstract class BaseModularAuto extends BaseAuto {
         if (prompter.isCompleted()) {
             telemetry.addData("Alliance", alliance);
             telemetry.addData("Auto", status);
+            telemetry.addData("Pickups", pickups);
             Pose start = TwoTipRoutes.startPose(startSide, alliance);
             telemetry.addData("Start pose (in / deg)", "%.2f / %.2f / %.0f",
                     start.x(), start.y(), Math.toDegrees(start.heading()));
@@ -134,8 +147,10 @@ public abstract class BaseModularAuto extends BaseAuto {
                 Double.isFinite(tipObservationMs) ? tipObservationMs : 500));
 
         Pose startPose = TwoTipRoutes.startPose(startSide, alliance);
-        startAuto(alliance, startPose);
-        shotUnavailable = false;
+        if (!startAuto(alliance, startPose)) {
+            status = "Stopped: Pinpoint start pose mismatch";
+            return;
+        }
         startedNanos = System.nanoTime();
         sequential(
                 initAuto(),
@@ -146,10 +161,13 @@ public abstract class BaseModularAuto extends BaseAuto {
                 Commands.lazy(() -> aborted ? skip() : shootAndCheck(startSide == Hive.FAR && hive == Hive.FAR)),
                 Commands.lazy(this::nextCycle),
                 Commands.lazy(this::park)
-        ).raceWith(Commands.waitMs(STOP_AFTER_MS)).then(
+        ).raceWith(Commands.waitMs(STOP_AFTER_MS), Commands.waitUntil(this::hasPoseFault)).then(
                 Commands.instant(() -> {
                     robot.stopImmediately();
-                    if (elapsedMs() >= STOP_AFTER_MS) status = "Stopped at time limit";
+                    if (hasPoseFault()) {
+                        aborted = true;
+                        status = "Stopped: invalid odometry pose";
+                    } else if (elapsedMs() >= STOP_AFTER_MS) status = "Stopped at time limit";
                     else if (!aborted) status = "Finished; " + plan.summary();
                 })
         ).schedule();
@@ -160,18 +178,22 @@ public abstract class BaseModularAuto extends BaseAuto {
     }
 
     private Command nextCycle() {
-        if (aborted || shotUnavailable || pickupIndex >= pickups.size()) return skip();
-        if (elapsedMs() >= STOP_AFTER_MS - MIN_TIME_FOR_CYCLE_MS) {
-            status = "Time budget low; parking";
+        if (aborted) return skip();
+        if (pickupIndex >= pickups.size()) {
+            parkReason = "No pickups remaining";
             return skip();
         }
+        if (!hasTimeForCycle()) return skip();
         Hive next = plan.next(hive, mode);
-        if (next == null) { status = "Hive attempts complete"; return skip(); }
+        if (next == null) {
+            parkReason = "Hive attempts complete";
+            return skip();
+        }
         Pickup pickup = pickups.get(pickupIndex++);
         hive = next;
         return sequential(
                 collect(pickup),
-                Commands.lazy(() -> aborted || elapsedMs() >= STOP_AFTER_MS - MIN_TIME_FOR_CYCLE_MS ? skip()
+                Commands.lazy(() -> aborted || !hasTimeForCycle() ? skip()
                         : sequential(
                                 travelToShot(),
                                 Commands.lazy(() -> aborted || elapsedMs() >= STOP_AFTER_MS
@@ -180,20 +202,42 @@ public abstract class BaseModularAuto extends BaseAuto {
         );
     }
 
+    private boolean hasTimeForCycle() {
+        if (elapsedMs() < STOP_AFTER_MS - MIN_TIME_FOR_CYCLE_MS) return true;
+        parkReason = "Time budget low";
+        return false;
+    }
+
     private Command collect(Pickup pickup) {
+        boolean garden = pickup == Pickup.GARDEN;
         return sequential(
                 Commands.instant(() -> {
-                    status = "Collecting " + pickup;
-                    robot.ramp.setRaised(pickup == Pickup.GARDEN);
+                    robot.ramp.setRaised(garden);
                     robot.transfer.setFeeding(false);
                     robot.turret.stopImmediately();
+                }),
+                garden
+                        ? sequential(intakePass(pickup, 1), travel(Stop.GARDEN_PREP), intakePass(pickup, 2))
+                        : intakePass(pickup, 1),
+                Commands.lazy(() -> aborted ? skip() : Commands.instant(this::aimAtHive))
+        );
+    }
+
+    private Command intakePass(Pickup pickup, int pass) {
+        boolean garden = pickup == Pickup.GARDEN;
+        double dwellMs = garden ? GARDEN_DWELL_MS : pickupDwell;
+        return Commands.lazy(() -> aborted ? skip() : sequential(
+                Commands.instant(() -> {
+                    status = "Collecting " + pickup + " (pass " + pass + ")";
                     robot.intake.restart();
                 }),
                 travel(TwoTipRoutes.pickup(pickup)),
                 Commands.lazy(() -> aborted ? skip() : sequential(
-                        Commands.waitMs(pickupDwell),
-                        Commands.instant(this::aimAtHive)))
-        );
+                        Commands.instant(() -> {
+                            if (garden) robot.drivetrain.stopImmediately();
+                        }),
+                        Commands.waitMs(dwellMs)))
+        ));
     }
 
     private void aimAtHive() {
@@ -219,21 +263,29 @@ public abstract class BaseModularAuto extends BaseAuto {
         return Commands.lazy(() -> {
             if (aborted) return skip();
             Path path = leg.path(follower.pose(), alliance);
-            if (leg.to == Stop.FAR_FLOWER || leg.to == Stop.SIDE_FLOWER) {
+            if (leg.to == Stop.GARDEN) {
+                path = path.with(Constants.foresightConfig.maxVelocityConstraint.at(GARDEN_APPROACH_SPEED_IN_PER_SEC));
+            } else if (leg.to == Stop.FAR_FLOWER || leg.to == Stop.SIDE_FLOWER) {
                 path = path.with(Constants.foresightConfig.maxVelocityConstraint.at(FLOWER_APPROACH_SPEED_IN_PER_SEC));
             }
             return sequential(
                     followPath(path, leg.to.toString()),
                     Commands.instant(() -> {
                         PathResult result = robot.drivetrain.getLastPathResult();
-                        if (result != PathResult.COMPLETED) {
+                        if (result != PathResult.COMPLETED && result != PathResult.TIMED_OUT) {
                             aborted = true;
                             status = "Stopped: " + leg.from + " -> " + leg.to + " (" + result + ")";
                             robot.stopImmediately();
                             return;
                         }
+                        // Advance the route cursor. The next leg still builds from the measured pose.
                         location = leg.to;
-                        status = "Arrived at " + leg.to;
+                        if (result == PathResult.TIMED_OUT) {
+                            lastPathTimeout = leg.from + " -> " + leg.to;
+                            status = "Path timed out; continuing";
+                        } else {
+                            status = "Arrived at " + leg.to;
+                        }
                     })
             );
         });
@@ -245,7 +297,6 @@ public abstract class BaseModularAuto extends BaseAuto {
         return sequential(
                 Commands.instant(() -> {
                     robot.transfer.setFeeding(false);
-                    robot.ramp.setRaised(true);
                     robot.turret.stopImmediately();
                 }),
                 travel(TwoTipRoutes.park(parkSide))
@@ -257,7 +308,7 @@ public abstract class BaseModularAuto extends BaseAuto {
     }
 
     private Command shootAndCheck(boolean waitForFarHandoff) {
-        double readinessMs = waitForFarHandoff ? FAR_HANDOFF_WAIT_MS : 1500;
+        double readinessMs = waitForFarHandoff ? FAR_HANDOFF_WAIT_MS : SHOT_READINESS_MS;
         return sequential(
                 Commands.instant(() -> {
                     status = waitForFarHandoff ? "Waiting for far hive handoff" : "Aiming at " + hive;
@@ -270,29 +321,40 @@ public abstract class BaseModularAuto extends BaseAuto {
                     HiveView view = alignedHiveView();
                     if (waitForFarHandoff) {
                         farHiveSeenDuringHandoff |= view == HiveView.VISIBLE;
-                        return view == HiveView.VISIBLE && robot.shooter.isReady();
                     }
-                    return view == HiveView.NO_TAGS || (view == HiveView.VISIBLE && robot.shooter.isReady());
+                    return view == HiveView.VISIBLE && robot.shooter.isReady();
                 }).raceWith(Commands.waitMs(readinessMs)),
                 Commands.lazy(() -> {
                     HiveView view = alignedHiveView();
-                    if (view == HiveView.VISIBLE && robot.shooter.isReady()) return shoot();
+                    if (mode == Mode.SOLO && robot.turret.isWithinOdometryAim(HIVE_CHECK_WINDOW_DEGREES)
+                            && !robot.turret.hasCurrentHiveTag()) {
+                        return switchHiveWithCurrentLoad();
+                    }
                     if (waitForFarHandoff && !farHiveSeenDuringHandoff && view != HiveView.VISIBLE) {
                         return shootCloseAfterHandoffTimeout();
                     }
-                    if (!waitForFarHandoff && view == HiveView.NO_TAGS) return skipTippedHive();
-                    shotUnavailable = true;
-                    lastTip = hive + ": " + view;
-                    status = "Aim, tag or speed unavailable; parking with current load";
-                    return skip();
+                    return shoot(view);
                 })
         );
+    }
+
+    private Command switchHiveWithCurrentLoad() {
+        plan.markTipped(hive);
+        lastTip = hive + ": skipped (within 60 deg, no target tag)";
+        Hive next = plan.next(hive, mode);
+        if (next == null || !hasTimeForCycle()) return skip();
+        hive = next;
+        return travelWithCurrentLoad();
     }
 
     private Command shootCloseAfterHandoffTimeout() {
         hive = Hive.CLOSE;
         if (mode == Mode.PARTNER_FAR) mode = Mode.PARTNER_CLOSE;
         lastTip = "Far hive not seen in 15 s; taking preload to close hive";
+        return travelWithCurrentLoad();
+    }
+
+    private Command travelWithCurrentLoad() {
         return sequential(
                 Commands.instant(this::aimAtHive),
                 travelToShot(),
@@ -304,7 +366,7 @@ public abstract class BaseModularAuto extends BaseAuto {
         HiveTarget target = getTargetHive(hive);
         double distance = Math.hypot(target.x - pose.x(), target.y - pose.y());
         double rpm = Double.isFinite(distance) && distance > 10
-                ? Calculations.velocity(distance) : Shooter.defaultRPM;
+                ? Calculations.teleOpFlywheelRPM(distance) : Shooter.defaultRPM;
         robot.shooter.setVelocity(rpm);
     }
 
@@ -316,38 +378,34 @@ public abstract class BaseModularAuto extends BaseAuto {
         return robot.turret.getAlignedHiveView(alignedForMs);
     }
 
-    private Command skipTippedHive() {
-        plan.markTipped(hive);
-        lastTip = hive + ": assumed tipped (no tags)";
-        Hive next = plan.next(hive, mode);
-        if (next == null || elapsedMs() >= STOP_AFTER_MS - MIN_TIME_FOR_CYCLE_MS) return skip();
-        hive = next;
-        return sequential(
-                Commands.instant(this::aimAtHive),
-                travelToShot(),
-                Commands.lazy(() -> aborted ? skip() : shootAndCheck())
-        );
-    }
-
-    private Command shoot() {
+    private Command shoot(HiveView viewBeforeFeed) {
         return sequential(
                 Commands.instant(() -> {
                     status = "Shooting " + hive + "; 4 balls (timed)";
-                    lastTip = hive + ": visible";
+                    lastShot = String.format("%s: %s, aim %s, flywheel %.0f / %.0f RPM",
+                            hive, viewBeforeFeed, robot.turret.isAligned() ? "aligned" : "pending",
+                            robot.shooter.getFlywheelVelocity(), robot.shooter.getTargetVelocity());
                     robot.transfer.setFeeding(true);
                     robot.intake.restart();
                 }),
                 Commands.waitMs(feedDuration),
                 Commands.instant(() -> {
                     robot.transfer.setFeeding(false);
-                    robot.ramp.setRaised(true);
                     status = "Checking " + hive + " after shot";
                 }),
                 Commands.waitMs(tipObservationDuration),
                 Commands.instant(() -> {
-                    HiveView view = alignedHiveView();
-                    plan.record(hive, view == HiveView.NO_TAGS);
-                    lastTip = hive + (view == HiveView.NO_TAGS ? ": assumed tipped (no tags)" : ": " + view);
+                    boolean targetVisible = robot.turret.hasCurrentHiveTag();
+                    boolean likelyTipped = robot.turret.isWithinOdometryAim(HIVE_CHECK_WINDOW_DEGREES)
+                            && !targetVisible;
+                    plan.record(hive, likelyTipped);
+                    if (targetVisible) {
+                        lastTip = hive + ": visible";
+                    } else if (likelyTipped) {
+                        lastTip = hive + ": assumed tipped (within 60 deg, no target tag)";
+                    } else {
+                        lastTip = hive + ": unconfirmed (outside odometry check window)";
+                    }
                 })
         );
     }
@@ -366,8 +424,11 @@ public abstract class BaseModularAuto extends BaseAuto {
             alignedSinceNanos = 0;
         }
         telemetry.addData("Modular auto", status);
+        telemetry.addData("Last path timeout", lastPathTimeout);
         telemetry.addData("Hive attempts", plan == null ? "Not configured" : plan.summary());
+        telemetry.addData("Last shot", lastShot);
         telemetry.addData("Tip result", lastTip);
+        if (!parkReason.isEmpty()) telemetry.addData("Parking reason", parkReason);
         if (follower == null) telemetry.update();
         super.periodic();
     }

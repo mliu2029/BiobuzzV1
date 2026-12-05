@@ -56,8 +56,8 @@ public class RedThreeTipAutoTest extends BaseAuto {
 
     @Override
     public void start() {
+        if (!startAuto(Alliance.RED, START)) return;
         startNanos = System.nanoTime();
-        startAuto(Alliance.RED, START);
         robot.limelight.setPipeline(TurretConfig.pipeline);
         robot.turret.setOdometryVisionEnabled(true);
 

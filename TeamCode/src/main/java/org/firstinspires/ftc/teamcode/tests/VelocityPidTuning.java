@@ -63,7 +63,7 @@ public class VelocityPidTuning extends NextOpMode {
     public void start() {
         alliance = blueAlliance ? Alliance.BLUE : Alliance.RED;
         Pose redStart = new Pose(redStartX, redStartY, Math.toRadians(redStartHeadingDegrees));
-        robot.initialize(hardwareMap, null, 0.0, TwoTipRoutes.transformPose(redStart, alliance));
+        robot.initialize(hardwareMap, null, null, TwoTipRoutes.transformPose(redStart, alliance));
         runIntake = false;
         openTransfer = false;
         wasTransferOpen = false;

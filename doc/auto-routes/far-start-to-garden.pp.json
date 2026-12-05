@@ -1,43 +1,59 @@
 {
   "version": "2.0.0",
-  "timestamp": "2026-12-03T12:55:22.344Z",
+  "timestamp": "2026-11-14T17:13:49.396359+00:00",
   "startPoint": {
-    "x": 64.2742,
-    "y": 134.4415,
+    "x": 30.257825,
+    "y": 132.73728,
     "locked": false,
-    "headingDeg": 270
+    "headingDeg": 270.0
   },
   "lines": [
     {
-      "id": "partner-far-start-far-hive-close-park-1",
+      "id": "far-start-to-garden-1",
+      "name": "FAR_START to GARDEN / 1",
       "color": "#4e79a7",
-      "name": "Park close",
       "locked": false,
-      "waitBeforeMs": 2000,
+      "waitBeforeMs": 0,
       "waitAfterMs": 0,
-      "waitBeforeName": "Shoot far preload (illustrative dwell)",
+      "waitBeforeName": "",
       "waitAfterName": "",
       "kind": "atomic",
       "endPoint": {
-        "x": 12.71,
-        "y": 93.61
+        "x": 8.75,
+        "y": 18.2961
       },
-      "controlPoints": [
-        {
-          "x": 35,
-          "y": 106
-        }
-      ],
+      "controlPoints": [],
       "heading": {
         "type": "linear",
-        "startDeg": 270,
-        "endDeg": 0
+        "startDeg": 270.0,
+        "endDeg": 270.0
+      }
+    },
+    {
+      "id": "far-start-to-garden-2",
+      "name": "FAR_START to GARDEN / 2",
+      "color": "#4e79a7",
+      "locked": false,
+      "waitBeforeMs": 0,
+      "waitAfterMs": 0,
+      "waitBeforeName": "",
+      "waitAfterName": "",
+      "kind": "atomic",
+      "endPoint": {
+        "x": 8.75,
+        "y": 11.0
+      },
+      "controlPoints": [],
+      "heading": {
+        "type": "linear",
+        "startDeg": 270.0,
+        "endDeg": 270.0
       }
     }
   ],
   "shapes": [
     {
-      "id": "biobuzz-red-hive",
+      "id": "biobuzz-obstacle-0",
       "name": "Red HIVE",
       "vertices": [
         {
@@ -58,10 +74,10 @@
         }
       ],
       "color": "#dc2626",
-      "fillColor": "#ff6b6b"
+      "fillColor": "#dc2626"
     },
     {
-      "id": "biobuzz-blue-hive",
+      "id": "biobuzz-obstacle-1",
       "name": "Blue HIVE",
       "vertices": [
         {
@@ -82,10 +98,10 @@
         }
       ],
       "color": "#2563eb",
-      "fillColor": "#60a5fa"
+      "fillColor": "#2563eb"
     },
     {
-      "id": "biobuzz-flower-top",
+      "id": "biobuzz-obstacle-2",
       "name": "Scoring-Side FLOWER",
       "vertices": [
         {
@@ -110,10 +126,10 @@
         }
       ],
       "color": "#dc2626",
-      "fillColor": "#ff6b6b"
+      "fillColor": "#dc2626"
     },
     {
-      "id": "biobuzz-flower-right",
+      "id": "biobuzz-obstacle-3",
       "name": "Blue Alliance FLOWER",
       "vertices": [
         {
@@ -138,10 +154,10 @@
         }
       ],
       "color": "#2563eb",
-      "fillColor": "#60a5fa"
+      "fillColor": "#2563eb"
     },
     {
-      "id": "biobuzz-flower-bottom",
+      "id": "biobuzz-obstacle-4",
       "name": "Audience-Side FLOWER",
       "vertices": [
         {
@@ -166,10 +182,10 @@
         }
       ],
       "color": "#2563eb",
-      "fillColor": "#60a5fa"
+      "fillColor": "#2563eb"
     },
     {
-      "id": "biobuzz-flower-left",
+      "id": "biobuzz-obstacle-5",
       "name": "Red Alliance FLOWER",
       "vertices": [
         {
@@ -194,13 +210,17 @@
         }
       ],
       "color": "#dc2626",
-      "fillColor": "#ff6b6b"
+      "fillColor": "#dc2626"
     }
   ],
   "sequence": [
     {
       "kind": "path",
-      "lineId": "partner-far-start-far-hive-close-park-1"
+      "lineId": "far-start-to-garden-1"
+    },
+    {
+      "kind": "path",
+      "lineId": "far-start-to-garden-2"
     }
   ],
   "fieldPoints": [],
@@ -209,10 +229,8 @@
     "strafeVelocity": 47.33137369422454,
     "aVelocity": 3.141592653589793,
     "kFriction": 0.1,
-    "rLength": 14,
-    "rWidth": 12,
-    "drivetrainOffsetX": 0,
-    "drivetrainOffsetY": 0,
+    "rLength": 16,
+    "rWidth": 14.05512,
     "safetyMargin": 1,
     "maxAcceleration": 30,
     "maxDeceleration": 30

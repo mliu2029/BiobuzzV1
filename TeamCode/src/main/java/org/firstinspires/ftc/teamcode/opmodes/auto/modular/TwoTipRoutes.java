@@ -15,17 +15,18 @@ import org.firstinspires.ftc.teamcode.util.Calculations;
 public final class TwoTipRoutes {
     public static final double FIELD_SIZE_INCHES = 141.5;
     private static final PoseFactory POSES = PoseFactory.degrees();
+    private static final double GARDEN_LANE_X = 7;
     public enum Stop {
         CLOSE_START(53.0036, 9.0, 90),
         CLOSE_SHOT(29.23, 18.08, 90),
         FAR_START(30.257825, 132.73728, 270),
-        GARDEN_PREP(9.5, 16.2961, 270),
-        GARDEN(7.75, 8.5, 270),
+        GARDEN_PREP(GARDEN_LANE_X, 18.2961, 270),
+        GARDEN(GARDEN_LANE_X, 8.0, 270),
         FAR_SHOT(29.23, 123.42, 270),
         FAR_FLOWER_PREP(46.75, 118.75, 90),
-        FAR_FLOWER(47.2381, 132.3215, 90),
+        FAR_FLOWER(46.2381, 129.15, 90),
         SIDE_FLOWER_PREP(23.4507, 47.1668, 180),
-        SIDE_FLOWER(11.495, 46.8662, 180),
+        SIDE_FLOWER(10.5, 48.0662, 180),
         CLOSE_PARK(12.71, 93.61, 0),
         FAR_PARK(12, 118.64, 0);
         public final Pose pose;
@@ -75,6 +76,7 @@ public final class TwoTipRoutes {
 
     private final EnumMap<Stop, EnumMap<Stop, List<Leg>>> routes = new EnumMap<>(Stop.class);
     public TwoTipRoutes() {
+        pair(leg(Stop.GARDEN_PREP, Stop.GARDEN));
         register(leg(Stop.CLOSE_START, Stop.GARDEN_PREP, 46.5, 22),
                 leg(Stop.GARDEN_PREP, Stop.GARDEN));
         register(leg(Stop.CLOSE_START, Stop.FAR_FLOWER_PREP, 50, 32, 75, 68, 60, 107),

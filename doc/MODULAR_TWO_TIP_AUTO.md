@@ -17,6 +17,14 @@ about the field center. The Visualizer footprint shows about 1 inch behind
 the close start and 0.76 inches behind the far start. Match setup requires
 physical contact with the perimeter under G304.C.
 
+Modular Auto initializes Pinpoint during INIT and checks its measured pose
+against the selected start at START. The **Auto start pose** telemetry row
+shows both values. Auto holds position if Pinpoint cannot confirm the start.
+During the run, telemetry shows position in inches and heading in degrees
+on separate rows. A reset to the origin or a position well outside the field
+stops Modular Auto and clears the pose handoff. The **Auto odometry fault**
+row retains the first invalid reading and its active path.
+
 | Option | Behavior |
 | --- | --- |
 | Start CLOSE | Start at (53.0036, 9.0, 90°) |
@@ -51,15 +59,16 @@ not robot-center coordinates:
 
 | Pickup | Robot-center pickup pose (inches, degrees) |
 | --- | --- |
-| Garden | (7.75, 8.5, 270°) |
+| Garden | (8.75, 11.0, 270°) |
 | Flower (46.83, 137.89) | (47.2381, 132.3215, 90°) |
 | Flower (2.35, 46.08) | (11.495, 46.8662, 180°) |
 
 The flower pickup poses and original travel corridors come from Chrome's
 `redTwoTipSolo.pp`. The two shooting poses are mirrored across the field in Y
 and have the same nominal distance to their target hives. The close and far
-starts and the Garden approach and pickup were moved inward for the
-16 × 14.05512 in chassis. The far start is
+starts account for the 16 × 14.05512 in chassis. The Garden pickup starts at
+(8.75, 18.2961, 270°) and drives straight forward along the side wall to Y = 11 inches.
+The far start is
 on the outside of the hive, with direct drives to the Garden and side-flower
 approaches and to either park. From the far start to the close shooting pose,
 the route stays outside the hive. Travel between the shooting poses and the
@@ -108,9 +117,12 @@ the Java implementation.
 ## Behavior
 
 1. Aim at the starting-side hive in solo, or the selected hive in partner mode.
-2. Check the hive before releasing the preload. If it appears tipped, solo can
-   carry the same load directly to the other available hive when time permits.
-   Partner mode parks with the load. Skipping a hive consumes zero attempts.
+2. Feed the preload once the shot is ready or its readiness window expires.
+   In Solo, if the turret is within 60° of the odometry bearing and the
+   selected hive has no visible tags, skip the feed and take the load to the
+   other hive.
+   If the opening far-side handoff sees no far tags, carry the preload to the
+   close hive and shoot there.
 3. After a completed feed, check the hive again. If the hive is still visible or
    its state is unknown and retries remain, collect the next pickup for a retry.
    After a likely tip, solo can reload for the other hive. If the attempt
@@ -131,45 +143,57 @@ and after collection. Odometry points the turret at the hive. When Limelight
 acquires a tag on that hive, its horizontal offset fine-tunes the aim toward
 the hive center. TeleOp retains automatic selection by field Y.
 
-For either flower pickup, auto lowers the ramp before driving to the flower,
-keeps it down through the return trip and shot, and raises it when feeding ends.
+Auto lowers the ramp before Garden and flower pickups, keeps it down through
+the return trip and shot, and raises it when feeding ends.
 The final drive from the flower approach to the pickup pose uses a 15 in/s
 path-speed limit. The two-dimensional Visualizer can still show footprint
 overlap at the pickup pose. Check the ramp and chassis clearance in person.
-Garden pickups use the raised ramp. If auto skips the shot and goes directly
-to park, it raises the ramp before driving to park.
+Auto raises the ramp before driving to park.
 
 The turret is stopped during collection and parking. Aiming resumes after the
 collection dwell for the loaded return to the selected shooting pose. Collection
 completion is inferred from the timed intake step; this does not add a ball sensor.
 
 The opening far-side handoff uses the 15-second window above. Other shots
-have a 1500 ms readiness window. Auto stops the chassis
+have a 100 ms readiness window. Auto stops the chassis
 and waits for the turret to align. When Limelight is correcting aim, both the
 turret position and corrected tag error must be within tolerance. A visible
-target hive and a ready flywheel release the shot. If readiness times out with an unknown
-view or unavailable aim or speed, the robot parks with its load.
+target hive and a ready flywheel release the shot early. At the end of the
+window, auto feeds even if tags, aim, or flywheel speed are still pending,
+subject to the Solo hive switch above.
+The opening far-side handoff can redirect the preload to the close hive as
+described above. Driver Station telemetry shows the latest shot's tag view,
+turret alignment, and measured and target flywheel RPM at feed time.
 
-Pedro owns path completion and arrival tolerances. The auto stops if a path
-times out or is cancelled, without applying a second set of position/heading
-checks. The existing 7.5-second cycle cutoff and shooter spin-up timing remain
-unchanged. All mechanisms stop at 30 seconds; parking can be interrupted by that
-limit.
+Auto uses the same cubic flywheel RPM regression as TeleOp, with its
+48–83 inch input clamp. It sets RPM from the planned shot pose before travel
+and recalculates from the measured pose before the readiness wait.
+
+Pedro owns path completion and arrival tolerances. A path timeout stops the
+current leg and advances the sequence. The next leg starts from the measured
+pose and follows the scheduled route. Driver Station telemetry shows the last
+leg that timed out. A path cancellation stops auto. The 7.5-second cycle cutoff
+still applies, and all mechanisms stop at 30 seconds.
 
 ## Tip detection
 
-A fresh AprilTag frame captured after alignment determines the hive state.
-Any tag belonging to the selected hive means it is upright. An empty frame
-after the turret settles on the odometry bearing means it is assumed tipped.
-A missing or stale frame, a different pipeline, or
-a view containing only unrelated tags leaves its state unknown.
+After the transfer closes, auto waits `BaseModularAuto.tipObservationMs`
+(default 500 ms) for the balls to reach the hive. If the turret is within 60°
+of the odometry bearing and Limelight cannot see the selected hive, auto
+assumes it tipped.
+This also applies when the camera has no current frame or never acquired
+the hive. Outside the 60° window, the tip remains unconfirmed.
 
-The turret continues tracking the hive throughout the feed. After the transfer closes,
-it waits `BaseModularAuto.tipObservationMs` (default 500 ms) for the last ball
-to reach the hive, then checks the current view using the same rule.
+Solo uses the same 60° window to check tag visibility before it feeds. If
+it skips the feed, it drives directly from the shooting position to the
+other available hive with the balls it already has, using no pickup or shot
+attempt. If it detects the tip after feeding, it uses the next selected
+pickup to reload for the other hive. Both switches depend on time remaining.
+Driver Station telemetry shows the tip result and the reason for parking.
 
-`BaseModularAuto.collectionDwellMs` (default 800 ms) is configurable before START
-and captured for that run. Feed and observation windows are also validated and
+Garden has a half-second intake dwell after its pickup path ends. Flower intake
+uses `BaseModularAuto.collectionDwellMs` (default 800 ms), captured at START.
+Feed and observation windows are also validated and
 captured at START; dashboard changes take effect on the next run.
 Tag loss is only a likely-tip signal: an obstruction or turret motion can also
 remove the tag from view, so it does not verify the hive's physical angle.
@@ -182,4 +206,10 @@ remove the tag from view, so it does not verify the hive's physical angle.
 - `Limelight.getHiveView`: aligned-frame visibility for the selected hive.
 - `BaseModularAuto`: Prompter, collect/travel/shoot modules, timing, and telemetry.
 
-The autonomous-to-TeleOp pose handoff remains owned by `core.BaseAuto`.
+`core.BaseAuto` saves the measured field pose and turret angle together.
+When TeleOp starts in the same Robot Controller session, it consumes the
+snapshot and uses it to initialize odometry and the turret encoder offset
+if the alliance matches. TeleOp checks the first odometry readings and
+retries the pose write if the readings disagree. The Driver Station shows
+the requested starting values and the odometry confirmation in the
+**TeleOp start** row.

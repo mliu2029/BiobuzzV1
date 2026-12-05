@@ -2,6 +2,7 @@ package org.firstinspires.ftc.teamcode.mechanisms;
 
 import com.pedropathing.ivy.Command;
 import com.pedropathing.math.Pose;
+import com.qualcomm.hardware.lynx.LynxModule;
 import com.qualcomm.hardware.limelightvision.LLResult;
 import com.qualcomm.hardware.limelightvision.LLResultTypes.FiducialResult;
 import com.qualcomm.robotcore.hardware.DcMotor;
@@ -31,7 +32,6 @@ public class Turret implements Mechanism {
     private Mode mode = Mode.OFF;
     private boolean initialized;
     private boolean visionEnabled;
-    private double startingDegrees;
     private int zeroTicks;
     private double degreesPerEncoderTick = Double.NaN;
     private double manualDirection;
@@ -57,22 +57,24 @@ public class Turret implements Mechanism {
     }
 
     public void initialize(HardwareMap hardwareMap, Alliance alliance) {
-        initialize(hardwareMap, alliance, 0);
+        initialize(hardwareMap, alliance, null);
     }
 
-    public void initialize(HardwareMap hardwareMap, Alliance alliance, double startingDegrees) {
+    public void initialize(HardwareMap hardwareMap, Alliance alliance, Integer savedZeroTicks) {
         this.alliance = alliance;
         target = alliance.close;
         requestedTarget = null;
-        this.startingDegrees = startingDegrees;
-        zeroTicks = 0;
         poseSupplier = null;
         visionEnabled = false;
         recenterCount = 0;
         turretMotor = hardwareMap.get(DcMotorImplEx.class, "turret");
         turretMotor.setPower(0);
-        turretMotor.setMode(DcMotor.RunMode.STOP_AND_RESET_ENCODER);
         turretMotor.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
+        for (LynxModule hub : hardwareMap.getAll(LynxModule.class)) {
+            hub.clearBulkCache();
+        }
+        // Keep the encoder count continuous from Auto through TeleOp.
+        zeroTicks = savedZeroTicks != null ? savedZeroTicks : turretMotor.getCurrentPosition();
         updateEncoderScale();
         turret.setZeroPowerBehavior(NextMotor.ZeroPowerBehavior.BRAKE);
         initialized = true;
@@ -105,7 +107,6 @@ public class Turret implements Mechanism {
         if (!initialized) return;
         if (mode == Mode.MANUAL) {
             zeroTicks = getEncoderTicks();
-            startingDegrees = 0;
             recenterCount++;
         }
         manualDirection = 0;
@@ -279,8 +280,12 @@ public class Turret implements Mechanism {
 
     public double getDegrees() {
         return initialized && TurretConfig.isEncoderConfigured()
-                ? startingDegrees + (getEncoderTicks() - (double) zeroTicks) * TurretConfig.getDegreesPerEncoderTick()
+                ? (getEncoderTicks() - (double) zeroTicks) * TurretConfig.getDegreesPerEncoderTick()
                 : Double.NaN;
+    }
+
+    public int getEncoderZeroTicks() {
+        return zeroTicks;
     }
 
     public int getEncoderTicks() {
@@ -304,6 +309,15 @@ public class Turret implements Mechanism {
 
     public boolean isVisionAligned() {
         return visionTagId >= 0 && Math.abs(visionErrorDegrees) <= TurretConfig.toleranceDegrees;
+    }
+
+    public boolean isWithinOdometryAim(double toleranceDegrees) {
+        return mode == Mode.ODOMETRY
+                && Math.abs(Calculations.normalize(getPidErrorDegrees())) <= toleranceDegrees;
+    }
+
+    public boolean hasCurrentHiveTag() {
+        return Limelight.getHiveView(aimFrame, target, TurretConfig.maxFrameAgeMs) == Limelight.HiveView.VISIBLE;
     }
 
     public Limelight.HiveView getAlignedHiveView(double alignedForMs) {

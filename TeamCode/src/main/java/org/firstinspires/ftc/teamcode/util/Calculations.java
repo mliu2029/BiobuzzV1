@@ -34,6 +34,6 @@ public final class Calculations {
     public static double teleOpFlywheelRPM(double distance) {
         double clampedDistance = Math.max(48.0, Math.min(83.0, distance));
         return ((0.00523697 * clampedDistance - 0.511554) * clampedDistance + 15.20947)
-                * clampedDistance + 3475.15672;
+                * clampedDistance + 3760.15672;
     }
 }

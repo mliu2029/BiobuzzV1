@@ -21,6 +21,7 @@ import org.firstinspires.ftc.teamcode.util.Alliance;
 import org.firstinspires.ftc.teamcode.util.Calculations;
 import org.firstinspires.ftc.teamcode.util.HiveTarget;
 import org.firstinspires.ftc.teamcode.util.OpModeStorage;
+import org.firstinspires.ftc.teamcode.util.OpModeStorage.AutonomousEndState;
 import org.firstinspires.ftc.teamcode.util.TurretConfig;
 import java.util.Locale;
 
@@ -38,6 +39,8 @@ public abstract class MainTeleOp extends NextOpMode {
     private long lastTelemetryNanos;
     private final ElapsedTime loopTimer = new ElapsedTime();
     private String poseResetStatus = "Not reset";
+    private String startupPoseStatus;
+    private String startupTurretStatus;
     private double shooterTrimRPM;
     private boolean fieldCentric;
 
@@ -46,6 +49,8 @@ public abstract class MainTeleOp extends NextOpMode {
         this.robot = robot;
         this.alliance = alliance;
         robot.prepareForInit(hardwareMap);
+        // Initialize and calibrate Pinpoint in INIT, before applying the saved pose at START.
+        robot.drivetrain.stopImmediately();
         panelsTelemetry.setUpdateInterval(TELEMETRY_INTERVAL_MS);
         telemetry.setMsTransmissionInterval(TELEMETRY_INTERVAL_MS);
         telemetry.addData("Status", "Initialized");
@@ -84,7 +89,7 @@ public abstract class MainTeleOp extends NextOpMode {
 
     private void updateDriver2Buttons() {
         boolean toggleDriveMode = gamepad2.triangleWasPressed();
-        if (toggleDriveMode) fieldCentric = !fieldCentric;
+//        if (toggleDriveMode) fieldCentric = !fieldCentric;
 
         boolean buttonPressed = toggleDriveMode
                 | gamepad2.crossWasPressed() | gamepad2.circleWasPressed() | gamepad2.squareWasPressed()
@@ -140,15 +145,6 @@ public abstract class MainTeleOp extends NextOpMode {
 
     protected Alliance getAlliance() { return alliance; }
 
-    protected Pose getStartingPose() {
-        Pose startingPose = OpModeStorage.getAutonomousEndPose(getAlliance());
-        return startingPose != null ? startingPose : TwoTipRoutes.startPose(Hive.CLOSE, getAlliance());
-    }
-
-    protected double getStartingTurretDegrees() {
-        return OpModeStorage.consumeAutonomousEndTurretDegrees();
-    }
-
     protected void startTurretAim() {
         Follower follower = robot.pedro.follower();
         robot.turret.useOdometryAim(follower::pose);
@@ -162,18 +158,43 @@ public abstract class MainTeleOp extends NextOpMode {
         if (!telemetryDue(System.nanoTime())) return;
         telemetry.addData("Status", "Initialized");
         telemetry.addData("Alliance", getAlliance());
+        AutonomousEndState handoff = OpModeStorage.getAutonomousEndState(getAlliance());
+        if (handoff == null) {
+            telemetry.addData("Auto pose", "No matching auto pose saved");
+        } else {
+            telemetry.addData("Auto pose", "%s | X %.1f / Y %.1f / heading %.1f°",
+                    handoffPoseSource(handoff), handoff.pose.x(), handoff.pose.y(),
+                    Math.toDegrees(handoff.pose.heading()));
+        }
         telemetry.update();
+    }
+
+    private static String handoffPoseSource(AutonomousEndState handoff) {
+        if (handoff == null) return "Default start";
+        return handoff.odometryFault ? "Last valid auto pose (odometry fault)" : "Auto handoff";
     }
 
     @Override
     public void start() {
-        Pose startingPose = getStartingPose();
+        AutonomousEndState handoff = OpModeStorage.getAutonomousEndState(getAlliance());
+        Pose startingPose = handoff != null ? handoff.pose : TwoTipRoutes.startPose(Hive.CLOSE, getAlliance());
+        Integer turretZeroTicks = OpModeStorage.consumeAutonomousTurretZero(getAlliance());
         telemetry.clearAll();
-        robot.initialize(hardwareMap, getAlliance(), getStartingTurretDegrees(), startingPose);
+        robot.initialize(hardwareMap, getAlliance(), turretZeroTicks, startingPose);
+        startupTurretStatus = String.format(Locale.US, "%s | %.1f° | zero %d ticks",
+                turretZeroTicks != null ? "Auto reference" : "Zeroed at START",
+                robot.turret.getDegrees(), robot.turret.getEncoderZeroTicks());
+        boolean poseConfirmed = robot.drivetrain.confirmStartingPose(startingPose);
+        startupPoseStatus = String.format(Locale.US, "%s | X %.1f / Y %.1f / heading %.1f° | %s",
+                handoffPoseSource(handoff),
+                startingPose.x(), startingPose.y(), Math.toDegrees(startingPose.heading()),
+                poseConfirmed ? "Odometry confirmed" : "Odometry readback did not match");
+        if (Thread.currentThread().isInterrupted()) return;
+        if (poseConfirmed && handoff != null) OpModeStorage.consumeAutonomousEndState(handoff);
         poseResetStatus = "Not reset";
         shooterTrimRPM = 0;
         robot.transfer.setFeeding(false);
-        fieldCentric = true;
+        fieldCentric = false;
         gamepad2.resetEdgeDetection();
         configureControls();
         double driverForwardHeading = getAlliance() == Alliance.RED ? 0.0 : Math.PI;
@@ -202,6 +223,8 @@ public abstract class MainTeleOp extends NextOpMode {
 
     private void updateDriverTelemetry(double loopTimeMs) {
         addDriverData("Drive mode", fieldCentric ? "Field-centric" : "Robot-centric");
+        addDriverData("TeleOp start", startupPoseStatus);
+        addDriverData("Turret start", startupTurretStatus);
         if (!"Not reset".equals(poseResetStatus)) addDriverData("Pose reset", poseResetStatus);
         Pose pose = robot.pedro.follower().pose();
         addDriverData("Measured pose (X / Y / heading)", String.format(Locale.US, "%.1f / %.3f in / %.1f deg",
@@ -209,6 +232,8 @@ public abstract class MainTeleOp extends NextOpMode {
         addDriverData("Turret target", String.format(Locale.US, "%s (switch Y %.3f)",
                 robot.turret.getTarget(), TurretConfig.halfwayY));
         addDriverData("Turret motion", robot.turret.getMotionStatus());
+        addDriverData("Turret deg (actual / target)", String.format(Locale.US, "%.1f / %.1f",
+                robot.turret.getDegrees(), robot.turret.getTargetDegrees()));
         addDriverData("Vision", robot.turret.getVisionStatus());
         String shooterState = !robot.shooter.isEnabled() ? "Off"
                 : robot.shooter.isReady() ? "Ready" : "Spinning up";

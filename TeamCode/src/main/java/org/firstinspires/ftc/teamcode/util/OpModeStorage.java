@@ -5,29 +5,58 @@ import com.pedropathing.math.Pose;
 public final class OpModeStorage {
     private OpModeStorage() { }
 
-    public static Pose autonomousEndPose = new Pose(53, 7, Math.toRadians(90));
-    private static Alliance autonomousPoseAlliance;
-    public static double autonomousEndTurretDegrees = 0.0;
+    public static final class AutonomousEndState {
+        private final Alliance alliance;
+        public final Pose pose;
+        public final boolean odometryFault;
 
-    public static synchronized Pose getAutonomousEndPose(Alliance alliance) {
-        return autonomousPoseAlliance == alliance ? autonomousEndPose : null;
-    }
-
-    public static synchronized void saveAutonomousEndPose(Alliance alliance, Pose pose) {
-        if (pose != null && Double.isFinite(pose.x()) && Double.isFinite(pose.y())
-                && Double.isFinite(pose.heading())) {
-            autonomousEndPose = pose;
-            autonomousPoseAlliance = alliance;
+        private AutonomousEndState(Alliance alliance, Pose pose, boolean odometryFault) {
+            this.alliance = alliance;
+            this.pose = pose;
+            this.odometryFault = odometryFault;
         }
     }
 
-    public static void saveAutonomousEndTurretDegrees(double degrees) {
-        autonomousEndTurretDegrees = Double.isFinite(degrees) ? degrees : 0.0;
+    private static AutonomousEndState autonomousEndState;
+    private static Alliance autonomousTurretAlliance;
+    private static int autonomousTurretZeroTicks;
+
+    public static synchronized void saveAutonomousEndState(Alliance alliance, Pose pose) {
+        if (pose != null && Double.isFinite(pose.x()) && Double.isFinite(pose.y())
+                && Double.isFinite(pose.heading())) {
+            autonomousEndState = new AutonomousEndState(alliance, pose, false);
+        }
     }
 
-    public static double consumeAutonomousEndTurretDegrees() {
-        double degrees = autonomousEndTurretDegrees;
-        autonomousEndTurretDegrees = 0.0;
-        return Double.isFinite(degrees) ? degrees : 0.0;
+    public static synchronized void clearAutonomousEndState() {
+        autonomousEndState = null;
+        autonomousTurretAlliance = null;
+    }
+
+    public static synchronized void markAutonomousOdometryFault() {
+        AutonomousEndState state = autonomousEndState;
+        if (state != null) {
+            autonomousEndState = new AutonomousEndState(state.alliance, state.pose, true);
+        }
+    }
+
+    public static synchronized AutonomousEndState getAutonomousEndState(Alliance alliance) {
+        AutonomousEndState state = autonomousEndState;
+        return state != null && state.alliance == alliance ? state : null;
+    }
+
+    public static synchronized void consumeAutonomousEndState(AutonomousEndState state) {
+        if (autonomousEndState == state) autonomousEndState = null;
+    }
+
+    public static synchronized void saveAutonomousTurretZero(Alliance alliance, int zeroTicks) {
+        autonomousTurretAlliance = alliance;
+        autonomousTurretZeroTicks = zeroTicks;
+    }
+
+    public static synchronized Integer consumeAutonomousTurretZero(Alliance alliance) {
+        if (alliance == null || autonomousTurretAlliance != alliance) return null;
+        autonomousTurretAlliance = null;
+        return autonomousTurretZeroTicks;
     }
 }
