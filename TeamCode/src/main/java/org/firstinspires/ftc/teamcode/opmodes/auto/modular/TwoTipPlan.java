@@ -58,4 +58,8 @@ public final class TwoTipPlan {
         return "Close " + attempts[0] + (tipped[0] ? " tipped" : " unconfirmed")
                 + " / Far " + attempts[1] + (tipped[1] ? " tipped" : " unconfirmed");
     }
+
+    public String shotCounts() {
+        return "Close " + attempts[Hive.CLOSE.ordinal()] + " / Far " + attempts[Hive.FAR.ordinal()];
+    }
 }

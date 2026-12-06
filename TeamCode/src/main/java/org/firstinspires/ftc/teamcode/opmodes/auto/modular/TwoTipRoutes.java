@@ -16,7 +16,8 @@ public final class TwoTipRoutes {
     public static final double FIELD_SIZE_INCHES = 141.5;
     private static final PoseFactory POSES = PoseFactory.degrees();
     private static final double GARDEN_LANE_X = 7;
-    private static final double CLOSE_TO_FAR_END_HEADING_DEGREES = 65.0;
+    private static final double FORWARD_FAR_SHOT_HEADING_DEGREES = 65.0;
+    private static final double FAR_SHOT_TO_GARDEN_TURN_END = 0.55;
     public enum Stop {
         CLOSE_START(53.0036, 8.0, 90),
         CLOSE_SHOT(29.23, 18.08, 90),
@@ -57,14 +58,18 @@ public final class TwoTipRoutes {
                 points[i + 1] = transformPose(controls.get(i), alliance);
             }
             points[points.length - 1] = target;
-            return Paths.curve(points).linear(actualStart, target);
+            Path curve = Paths.curve(points);
+            if (from == Stop.FAR_SHOT && to == Stop.GARDEN_PREP) {
+                // Finish the turn before passing Side Flower near the wall.
+                return curve.linear(actualStart, target, FAR_SHOT_TO_GARDEN_TURN_END);
+            }
+            return curve.linear(actualStart, target);
         }
 
         public Pose targetPose(Alliance alliance) {
             Pose target = to.pose;
-            if (from == Stop.CLOSE_SHOT && to == Stop.FAR_SHOT) {
-                // Keep the chassis mostly forward on the crossover. The turret can aim back at the hive.
-                target = POSES.of(target.x(), target.y(), CLOSE_TO_FAR_END_HEADING_DEGREES);
+            if (to == Stop.FAR_SHOT && (from == Stop.CLOSE_SHOT || from == Stop.SIDE_FLOWER_PREP)) {
+                target = POSES.of(target.x(), target.y(), FORWARD_FAR_SHOT_HEADING_DEGREES);
             }
             return transformPose(target, alliance);
         }
@@ -96,8 +101,9 @@ public final class TwoTipRoutes {
 
         pair(leg(Stop.CLOSE_SHOT, Stop.GARDEN_PREP),
                 leg(Stop.GARDEN_PREP, Stop.GARDEN));
-        pair(leg(Stop.FAR_SHOT, Stop.GARDEN_PREP),
+        register(leg(Stop.FAR_SHOT, Stop.GARDEN_PREP, 26, 66),
                 leg(Stop.GARDEN_PREP, Stop.GARDEN));
+        register(leg(Stop.GARDEN, Stop.GARDEN_PREP), leg(Stop.GARDEN_PREP, Stop.FAR_SHOT));
 
         pair(leg(Stop.CLOSE_SHOT, Stop.FAR_FLOWER_PREP, 22.5, 102),
                 leg(Stop.FAR_FLOWER_PREP, Stop.FAR_FLOWER));
@@ -121,11 +127,11 @@ public final class TwoTipRoutes {
 
         register(leg(Stop.CLOSE_SHOT, Stop.FAR_PARK));
         register(leg(Stop.FAR_SHOT, Stop.FAR_PARK));
-        register(leg(Stop.GARDEN, Stop.GARDEN_PREP),
+        pair(leg(Stop.GARDEN, Stop.GARDEN_PREP),
                 leg(Stop.GARDEN_PREP, Stop.FAR_PARK, 21, 46.5));
         register(leg(Stop.FAR_FLOWER, Stop.FAR_FLOWER_PREP),
                 leg(Stop.FAR_FLOWER_PREP, Stop.FAR_PARK));
-        register(leg(Stop.SIDE_FLOWER, Stop.SIDE_FLOWER_PREP),
+        pair(leg(Stop.SIDE_FLOWER, Stop.SIDE_FLOWER_PREP),
                 leg(Stop.SIDE_FLOWER_PREP, Stop.FAR_PARK));
         register(leg(Stop.FAR_START, Stop.FAR_PARK));
 

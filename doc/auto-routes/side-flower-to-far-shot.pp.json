@@ -2,8 +2,8 @@
   "version": "2.0.0",
   "timestamp": "2026-11-14T17:13:49.400547+00:00",
   "startPoint": {
-    "x": 11.495,
-    "y": 46.8662,
+    "x": 10.25,
+    "y": 48.0662,
     "locked": false,
     "headingDeg": 180.0
   },
@@ -47,7 +47,7 @@
       "heading": {
         "type": "linear",
         "startDeg": 180.0,
-        "endDeg": 270.0
+        "endDeg": 65.0
       }
     }
   ],

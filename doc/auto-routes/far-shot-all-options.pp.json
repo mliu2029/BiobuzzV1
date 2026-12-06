@@ -19,10 +19,15 @@
       "waitAfterName": "",
       "kind": "atomic",
       "endPoint": {
-        "x": 8.75,
+        "x": 7.0,
         "y": 18.2961
       },
-      "controlPoints": [],
+      "controlPoints": [
+        {
+          "x": 26.0,
+          "y": 66.0
+        }
+      ],
       "heading": {
         "type": "linear",
         "startDeg": 270.0,
@@ -40,8 +45,8 @@
       "waitAfterName": "",
       "kind": "atomic",
       "endPoint": {
-        "x": 8.75,
-        "y": 11.0
+        "x": 7.0,
+        "y": 8.0
       },
       "controlPoints": [],
       "heading": {
@@ -61,7 +66,7 @@
       "waitAfterName": "",
       "kind": "atomic",
       "endPoint": {
-        "x": 8.75,
+        "x": 7.0,
         "y": 18.2961
       },
       "controlPoints": [],
@@ -257,7 +262,7 @@
       "heading": {
         "type": "linear",
         "startDeg": 180.0,
-        "endDeg": 270.0
+        "endDeg": 65.0
       }
     },
     {

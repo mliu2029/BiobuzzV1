@@ -3,6 +3,7 @@ package org.firstinspires.ftc.teamcode.opmodes.auto.modular;
 import static com.pedropathing.ivy.groups.Groups.sequential;
 
 import com.bylazar.configurables.annotations.Configurable;
+import com.pedropathing.algorithm.ForesightConfig;
 import com.pedropathing.api.Paths;
 import com.pedropathing.ivy.Command;
 import com.pedropathing.ivy.commands.Commands;
@@ -33,25 +34,32 @@ import org.firstinspires.ftc.teamcode.util.TurretConfig;
 
 @Configurable
 public abstract class BaseModularAuto extends BaseAuto {
-    private static final int DEFAULT_GARDEN_WALL_STALL_MS = 50;
+    private static final int DEFAULT_GARDEN_WALL_STALL_MS = 100;
     private static final double DEFAULT_GARDEN_WALL_APPROACH_RANGE_IN = 6.0;
     private static final int DEFAULT_FLOWER_STALL_MS = 500;
-    public static volatile double collectionDwellMs = 300;
+    public static volatile double collectionDwellMs = 600;
     public static volatile double feedMs = 1750;
-    public static volatile double tipObservationMs = 100;
+    public static volatile double tipObservationMs = 300;
     public static volatile int gardenWallStallMs = DEFAULT_GARDEN_WALL_STALL_MS;
     public static volatile double gardenWallApproachRangeInches = DEFAULT_GARDEN_WALL_APPROACH_RANGE_IN;
     public static volatile int flowerStallMs = DEFAULT_FLOWER_STALL_MS;
     private static final double STOP_AFTER_MS = 30_000;
     private static final double FAR_HANDOFF_WAIT_MS = 15_000;
     private static final double SHOT_READINESS_MS = 100;
+    private static final double CLOSE_SOLO_SHOT_READINESS_MS = 350;
+    private static final double CLOSE_SOLO_FAR_TAG_RECHECK_MS = 350;
+    private static final double CLOSE_SOLO_FAR_TIP_EXTRA_MS = 150;
     private static final double MIN_TIME_FOR_CYCLE_MS = 7_500;
+    private static final double FAR_PARK_SHOT_BUFFER_MS = 250;
     private static final double HIVE_CHECK_WINDOW_DEGREES = 60.0;
     private static final double GARDEN_DWELL_MS = 100;
     private static final double GARDEN_APPROACH_SPEED_IN_PER_SEC = 50;
-    private static final double FLOWER_APPROACH_SPEED_IN_PER_SEC = 60;
-    private static final double SIDE_FLOWER_BACKUP_INCHES = 3.0;
-    private static final double SIDE_FLOWER_ADJUSTMENT_SPEED_IN_PER_SEC = 30.0;
+    private static final double SIDE_FLOWER_ENTRY_SPEED_IN_PER_SEC = 50;
+    private static final double FAR_FLOWER_ENTRY_SPEED_IN_PER_SEC = 50;
+    private static final double FLOWER_STALL_RANGE_INCHES = 6;
+    private static final double FLOWER_ADJUSTMENT_RANGE_INCHES = 3.0;
+    private static final double FLOWER_BACKUP_INCHES = 3.0;
+    private static final double FLOWER_RETURN_SETTLE_MS = 100;
 
     protected final Alliance alliance;
     private final Prompter prompter;
@@ -67,6 +75,10 @@ public abstract class BaseModularAuto extends BaseAuto {
     private boolean alignedWithVision;
     private boolean aborted;
     private boolean farHiveSeenDuringHandoff;
+    private boolean closeSoloFinished;
+    private boolean closeSoloFiredPreloadAtClose;
+    private boolean closeSoloSawFarTag;
+    private boolean closeSoloTriedCloseRecovery;
     private int pickupIndex;
     private double pickupDwell;
     private double feedDuration;
@@ -88,7 +100,7 @@ public abstract class BaseModularAuto extends BaseAuto {
                 Hive.CLOSE,
                 Hive.FAR,
                 Mode.SOLO,
-                Arrays.asList(Pickup.GARDEN, Pickup.FAR_FLOWER, Pickup.SIDE_FLOWER)
+                Arrays.asList(Pickup.GARDEN, Pickup.SIDE_FLOWER, Pickup.FAR_FLOWER)
         );
 
         prompter = new Prompter(telemetry, gamepad1, gamepad2);
@@ -97,7 +109,7 @@ public abstract class BaseModularAuto extends BaseAuto {
         prompter.prompt("Park side", new OptionPrompt<>("Park side", Hive.FAR, Hive.CLOSE));
         prompter.prompt("Pickups", new MultiOptionPrompt<>(
                 "Optional pickups IN ORDER; DONE with none = shoot and park", false, true, 3,
-                Pickup.GARDEN, Pickup.FAR_FLOWER, Pickup.SIDE_FLOWER));
+                Pickup.GARDEN, Pickup.SIDE_FLOWER, Pickup.FAR_FLOWER));
         prompter.showSummary().onComplete(() -> applyPlanConfiguration(
                 prompter.get("Start side"),
                 prompter.get("Park side"),
@@ -177,7 +189,7 @@ public abstract class BaseModularAuto extends BaseAuto {
                         aborted = true;
                         status = "Stopped: invalid odometry pose";
                     } else if (elapsedMs() >= STOP_AFTER_MS) status = "Stopped at time limit";
-                    else if (!aborted) status = "Finished; " + plan.summary();
+                    else if (!aborted) status = "Finished; " + planSummary();
                 })
         ).schedule();
     }
@@ -187,27 +199,39 @@ public abstract class BaseModularAuto extends BaseAuto {
     }
 
     private Command nextCycle() {
-        if (aborted) return skip();
+        if (aborted || closeSoloFinished) return skip();
         if (pickupIndex >= pickups.size()) {
             parkReason = "No pickups remaining";
             return skip();
         }
         if (!hasTimeForCycle()) return skip();
-        Hive next = plan.next(hive, mode);
+        Hive next = isCloseSolo() ? Hive.FAR : plan.next(hive, mode);
         if (next == null) {
             parkReason = "Hive attempts complete";
             return skip();
         }
         Pickup pickup = pickups.get(pickupIndex++);
         hive = next;
+        return sequential(collect(pickup), Commands.lazy(this::shootCollectedLoad));
+    }
+
+    private Command shootCollectedLoad() {
+        if (aborted) return skip();
+        boolean farParkShot = shouldShootFromFarPark();
+        if (!farParkShot && !hasTimeForCycle()) return skip();
         return sequential(
-                collect(pickup),
-                Commands.lazy(() -> aborted || !hasTimeForCycle() ? skip()
-                        : sequential(
-                                travelToShot(),
-                                Commands.lazy(() -> aborted || elapsedMs() >= STOP_AFTER_MS
-                                        ? skip() : shootAndCheck()),
-                                Commands.lazy(this::nextCycle)))
+                travelToShot(),
+                Commands.lazy(() -> {
+                    double remainingMs = STOP_AFTER_MS - elapsedMs();
+                    if (aborted || remainingMs <= 0) return skip();
+                    double shotMs = CLOSE_SOLO_SHOT_READINESS_MS + feedDuration + tipObservationForShot()
+                            + FAR_PARK_SHOT_BUFFER_MS;
+                    if (farParkShot && remainingMs < shotMs) {
+                        parkReason = "Arrived at Far Park with too little time to finish the shot";
+                        return skip();
+                    }
+                    return sequential(shootAndCheck(), Commands.lazy(this::nextCycle));
+                })
         );
     }
 
@@ -234,36 +258,48 @@ public abstract class BaseModularAuto extends BaseAuto {
 
     private Command intakePass(Pickup pickup, int pass) {
         boolean garden = pickup == Pickup.GARDEN;
-        double dwellMs = garden ? GARDEN_DWELL_MS : pickupDwell;
+        double gardenDwell = isCloseSolo() && pass == 1 ? 0 : GARDEN_DWELL_MS;
         return Commands.lazy(() -> aborted ? skip() : sequential(
                 Commands.instant(() -> {
                     status = "Collecting " + pickup + " (pass " + pass + ")";
                     robot.intake.restart();
                 }),
                 travel(TwoTipRoutes.pickup(pickup)),
-                Commands.lazy(() -> aborted ? skip() : sequential(
-                        pickup == Pickup.SIDE_FLOWER ? adjustAtSideFlower() : skip(),
-                        Commands.instant(() -> {
-                            if (garden) robot.drivetrain.stopImmediately();
-                        }),
-                        Commands.waitMs(dwellMs)))
+                Commands.lazy(() -> {
+                    if (aborted) return skip();
+                    if (!garden) return finishFlowerIntake(pickup);
+                    return sequential(Commands.instant(robot.drivetrain::stopImmediately),
+                            gardenDwell > 0 ? Commands.waitMs(gardenDwell) : skip());
+                })
         ));
     }
 
-    private Command adjustAtSideFlower() {
+    private Command finishFlowerIntake(Pickup pickup) {
+        Pose plannedPose = TwoTipRoutes.pickupPose(pickup, alliance);
         Pose pickupPose = follower.pose();
-        double awayFromWall = alliance == Alliance.RED ? SIDE_FLOWER_BACKUP_INCHES : -SIDE_FLOWER_BACKUP_INCHES;
-        Pose backupPose = new Pose(pickupPose.x() + awayFromWall, pickupPose.y(), pickupPose.heading());
+        if (pickupPose.distance(plannedPose) > FLOWER_ADJUSTMENT_RANGE_INCHES) return Commands.waitMs(pickupDwell);
+
+        double heading = plannedPose.heading();
+        Pose backupPose = new Pose(pickupPose.x() - FLOWER_BACKUP_INCHES * Math.cos(heading),
+                pickupPose.y() - FLOWER_BACKUP_INCHES * Math.sin(heading), pickupPose.heading());
+        double speed = flowerEntrySpeed(TwoTipRoutes.pickup(pickup));
+        long startedAtPickup = System.nanoTime();
         return sequential(
-                sideFlowerAdjustment(pickupPose, backupPose, "Side Flower backup"),
+                flowerAdjustment(pickupPose, backupPose, speed, pickup + " backup"),
                 Commands.lazy(() -> robot.drivetrain.getLastPathResult() == PathResult.COMPLETED
-                        ? sideFlowerAdjustment(follower.pose(), pickupPose, "Side Flower return")
-                        : skip()));
+                        ? flowerAdjustment(follower.pose(), pickupPose, speed, pickup + " return")
+                        : skip()),
+                Commands.lazy(() -> {
+                    if (robot.drivetrain.getLastPathResult() != PathResult.COMPLETED) return Commands.waitMs(pickupDwell);
+                    double spentMs = (System.nanoTime() - startedAtPickup) / 1e6;
+                    double settleMs = Math.min(pickupDwell, FLOWER_RETURN_SETTLE_MS);
+                    return Commands.waitMs(Math.max(settleMs, pickupDwell - spentMs));
+                }));
     }
 
-    private Command sideFlowerAdjustment(Pose from, Pose to, String name) {
+    private Command flowerAdjustment(Pose from, Pose to, double speed, String name) {
         Path path = Paths.line(from, to).linear(from, to)
-                .with(Constants.foresightConfig.maxVelocityConstraint.at(SIDE_FLOWER_ADJUSTMENT_SPEED_IN_PER_SEC));
+                .with(Constants.foresightConfig.maxVelocityConstraint.at(speed));
         return sequential(
                 followPath(robot.drivetrain.followPath(path, DEFAULT_FLOWER_STALL_MS), name),
                 Commands.instant(() -> {
@@ -277,20 +313,64 @@ public abstract class BaseModularAuto extends BaseAuto {
         robot.limelight.setPipeline(TurretConfig.pipeline);
     }
 
+    private boolean isCloseSolo() {
+        return mode == Mode.SOLO && startSide == Hive.CLOSE;
+    }
+
+    private boolean shouldShootFromFarPark() {
+        return isCloseSolo() && parkSide == Hive.FAR && hive == Hive.FAR && location == Stop.FAR_FLOWER;
+    }
+
     private Command travelToShot() {
-        Stop destination = TwoTipRoutes.shooting(hive);
+        boolean shootFromFarPark = shouldShootFromFarPark();
+        Stop destination = shootFromFarPark ? Stop.FAR_PARK : TwoTipRoutes.shooting(hive);
         Pose plannedPose = TwoTipRoutes.transformPose(destination.pose, alliance);
-        return sequential(Commands.instant(() -> setShotSpeed(plannedPose)), travel(destination));
+        return sequential(Commands.instant(() -> setShotSpeed(plannedPose)), travel(destination, shootFromFarPark));
     }
 
     private Command travel(Stop destination) {
-        return Commands.lazy(() -> aborted ? skip()
-                : sequential(routes.between(location, destination).stream()
-                        .map(this::travelLeg)
-                        .toArray(Command[]::new)));
+        return travel(destination, false);
     }
 
-    private Command travelLeg(TwoTipRoutes.Leg leg) {
+    private Command travel(Stop destination, boolean requireArrival) {
+        return Commands.lazy(() -> {
+            if (aborted || location == destination) return skip();
+            List<TwoTipRoutes.Leg> legs = routes.between(location, destination);
+            if ((destination == Stop.FAR_FLOWER || destination == Stop.SIDE_FLOWER) && legs.size() == 2) {
+                return travelIntoFlower(legs.get(0), legs.get(1));
+            }
+            return sequential(legs.stream()
+                    .map(leg -> travelLeg(leg, !requireArrival || leg.to != destination))
+                    .toArray(Command[]::new));
+        });
+    }
+
+    private static double flowerEntrySpeed(Stop flower) {
+        return flower == Stop.FAR_FLOWER ? FAR_FLOWER_ENTRY_SPEED_IN_PER_SEC : SIDE_FLOWER_ENTRY_SPEED_IN_PER_SEC;
+    }
+
+    private Command travelIntoFlower(TwoTipRoutes.Leg approach, TwoTipRoutes.Leg pickup) {
+        ForesightConfig config = Constants.foresightConfig;
+        double entrySpeed = flowerEntrySpeed(pickup.to);
+        Path lineup = approach.path(follower.pose(), alliance).with(
+                config.pathSkip.at(false), config.parametricTConstraint.at(0.01));
+        if (pickup.to == Stop.FAR_FLOWER && (approach.from == Stop.FAR_START || approach.from == Stop.FAR_SHOT)) {
+            // These approaches turn sharply at the lineup point, so enter it at pickup speed.
+            lineup = lineup.with(config.maxVelocityConstraint.at(entrySpeed));
+        }
+        Pose target = pickup.targetPose(alliance);
+        Path entry = pickup.path(approach.targetPose(alliance), alliance)
+                .with(config.maxVelocityConstraint.at(entrySpeed));
+        int stallMs = flowerStallMs;
+        Command drive = robot.drivetrain.followPath(Paths.path(lineup, entry),
+                stallMs > 0 ? stallMs : DEFAULT_FLOWER_STALL_MS, FLOWER_STALL_RANGE_INCHES);
+        return sequential(
+                followPath(drive, pickup.to.toString()),
+                Commands.instant(() -> finishTravel(approach.from, pickup.to,
+                        follower.pose().distance(target) <= FLOWER_STALL_RANGE_INCHES)));
+    }
+
+    private Command travelLeg(TwoTipRoutes.Leg leg, boolean continueOnTimeout) {
         return Commands.lazy(() -> {
             if (aborted) return skip();
             Path path = leg.path(follower.pose(), alliance);
@@ -302,34 +382,28 @@ public abstract class BaseModularAuto extends BaseAuto {
                 drive = robot.drivetrain.followPath(path,
                         stallMs > 0 ? stallMs : DEFAULT_GARDEN_WALL_STALL_MS,
                         Double.isFinite(range) && range > 0 ? range : DEFAULT_GARDEN_WALL_APPROACH_RANGE_IN);
-            } else if (leg.to == Stop.FAR_FLOWER || leg.to == Stop.SIDE_FLOWER) {
-                path = path.with(Constants.foresightConfig.maxVelocityConstraint.at(FLOWER_APPROACH_SPEED_IN_PER_SEC));
-                int stallMs = flowerStallMs;
-                drive = robot.drivetrain.followPath(path, stallMs > 0 ? stallMs : DEFAULT_FLOWER_STALL_MS);
             } else {
                 drive = robot.drivetrain.followPath(path);
             }
             return sequential(
                     followPath(drive, leg.to.toString()),
-                    Commands.instant(() -> {
-                        PathResult result = robot.drivetrain.getLastPathResult();
-                        if (result != PathResult.COMPLETED && result != PathResult.TIMED_OUT) {
-                            aborted = true;
-                            status = "Stopped: " + leg.from + " -> " + leg.to + " (" + result + ")";
-                            robot.stopImmediately();
-                            return;
-                        }
-                        // Advance the route cursor. The next leg still builds from the measured pose.
-                        location = leg.to;
-                        if (result == PathResult.TIMED_OUT) {
-                            lastPathTimeout = leg.from + " -> " + leg.to;
-                            status = "Path timed out; continuing";
-                        } else {
-                            status = "Arrived at " + leg.to;
-                        }
-                    })
+                    Commands.instant(() -> finishTravel(leg.from, leg.to, continueOnTimeout))
             );
         });
+    }
+
+    private void finishTravel(Stop from, Stop to, boolean continueOnTimeout) {
+        PathResult result = robot.drivetrain.getLastPathResult();
+        if (result == PathResult.TIMED_OUT) lastPathTimeout = from + " -> " + to;
+        if (result != PathResult.COMPLETED && !(result == PathResult.TIMED_OUT && continueOnTimeout)) {
+            aborted = true;
+            status = "Stopped: " + from + " -> " + to + " (" + result + ")";
+            robot.stopImmediately();
+            return;
+        }
+        // The departure still builds its path from the measured pose.
+        location = to;
+        status = result == PathResult.TIMED_OUT ? "Path timed out; continuing" : "Arrived at " + to;
     }
 
     private Command park() {
@@ -349,7 +423,8 @@ public abstract class BaseModularAuto extends BaseAuto {
     }
 
     private Command shootAndCheck(boolean waitForFarHandoff) {
-        double readinessMs = waitForFarHandoff ? FAR_HANDOFF_WAIT_MS : SHOT_READINESS_MS;
+        double readinessMs = isCloseSolo() ? CLOSE_SOLO_SHOT_READINESS_MS
+                : waitForFarHandoff ? FAR_HANDOFF_WAIT_MS : SHOT_READINESS_MS;
         return sequential(
                 Commands.instant(() -> {
                     status = waitForFarHandoff ? "Waiting for far hive handoff" : "Aiming at " + hive;
@@ -366,6 +441,7 @@ public abstract class BaseModularAuto extends BaseAuto {
                     return view == HiveView.VISIBLE && robot.shooter.isReady();
                 }).raceWith(Commands.waitMs(readinessMs)),
                 Commands.lazy(() -> {
+                    if (isCloseSolo()) return checkCloseSoloShot();
                     HiveView view = alignedHiveView();
                     if (mode == Mode.SOLO && robot.turret.isWithinOdometryAim(HIVE_CHECK_WINDOW_DEGREES)
                             && !robot.turret.hasCurrentHiveTag()) {
@@ -377,6 +453,46 @@ public abstract class BaseModularAuto extends BaseAuto {
                     return shoot(view);
                 })
         );
+    }
+
+    private Command checkCloseSoloShot() {
+        if (hasCloseSoloTargetTag()) return shoot(alignedHiveView());
+        if (hive != Hive.FAR || !canRecoverCloseSoloPreload()) return handleCloseSoloMissingTag();
+
+        return sequential(
+                Commands.instant(() -> status = "Rechecking Far tag before Close recovery"),
+                Commands.waitUntil(() -> alignedHiveView() == HiveView.VISIBLE && robot.shooter.isReady())
+                        .raceWith(Commands.waitMs(CLOSE_SOLO_FAR_TAG_RECHECK_MS)),
+                Commands.lazy(() -> hasCloseSoloTargetTag() ? shoot(alignedHiveView()) : handleCloseSoloMissingTag())
+        );
+    }
+
+    private Command handleCloseSoloMissingTag() {
+        lastTip = hive + ": no current target tag; held feed";
+        if (hive == Hive.CLOSE && !closeSoloTriedCloseRecovery && hasTimeForCycle()) {
+            hive = Hive.FAR;
+            return travelWithCurrentLoad();
+        }
+        if (hive == Hive.FAR && canRecoverCloseSoloPreload() && hasTimeForCycle()) {
+            closeSoloTriedCloseRecovery = true;
+            hive = Hive.CLOSE;
+            lastTip = "Far tag never seen; taking the Garden load back to Close";
+            return travelWithCurrentLoad();
+        }
+        closeSoloFinished = true;
+        parkReason = "No usable " + hive + " shot; parking with the load";
+        return skip();
+    }
+
+    private boolean canRecoverCloseSoloPreload() {
+        return closeSoloFiredPreloadAtClose && !closeSoloSawFarTag && !closeSoloTriedCloseRecovery
+                && location == Stop.FAR_SHOT && pickupIndex == 1 && pickups.get(0) == Pickup.GARDEN;
+    }
+
+    private boolean hasCloseSoloTargetTag() {
+        boolean visible = robot.turret.getTarget() == getTargetHive(hive) && robot.turret.hasCurrentHiveTag();
+        if (visible && hive == Hive.FAR) closeSoloSawFarTag = true;
+        return visible;
     }
 
     private Command switchHiveWithCurrentLoad() {
@@ -434,9 +550,13 @@ public abstract class BaseModularAuto extends BaseAuto {
                     robot.transfer.setFeeding(false);
                     status = "Checking " + hive + " after shot";
                 }),
-                Commands.waitMs(tipObservationDuration),
+                Commands.waitMs(tipObservationForShot()),
                 Commands.instant(() -> {
                     boolean targetVisible = robot.turret.hasCurrentHiveTag();
+                    if (isCloseSolo()) {
+                        recordCloseSoloShot(targetVisible, alignedHiveView());
+                        return;
+                    }
                     boolean likelyTipped = robot.turret.isWithinOdometryAim(HIVE_CHECK_WINDOW_DEGREES)
                             && !targetVisible;
                     plan.record(hive, likelyTipped);
@@ -451,10 +571,41 @@ public abstract class BaseModularAuto extends BaseAuto {
         );
     }
 
+    private double tipObservationForShot() {
+        return isCloseSolo() && hive == Hive.FAR
+                ? Math.min(3000, tipObservationDuration + CLOSE_SOLO_FAR_TIP_EXTRA_MS)
+                : tipObservationDuration;
+    }
+
+    private void recordCloseSoloShot(boolean targetVisible, HiveView view) {
+        boolean alignedTagLoss = !targetVisible && view == HiveView.NO_TAGS;
+        plan.record(hive, alignedTagLoss);
+        if (hive == Hive.CLOSE) {
+            closeSoloFiredPreloadAtClose |= pickupIndex == 0;
+            lastTip = pickupIndex == 0 ? "Close preload fired; taking the next load to Far"
+                    : "Close recovery shot fired; taking the next load to Far";
+        } else if (alignedTagLoss) {
+            closeSoloFinished = true;
+            lastTip = "Far: aligned tag loss; likely tipped";
+            parkReason = "Far side likely tipped";
+        } else if (targetVisible) {
+            lastTip = "Far: tag still visible; staying on this side";
+        } else {
+            lastTip = "Far: unconfirmed; rechecking with the next load";
+        }
+    }
+
     private double elapsedMs() { return (System.nanoTime() - startedNanos) / 1e6; }
+
+    private String planSummary() {
+        return isCloseSolo() ? plan.shotCounts() : plan.summary();
+    }
 
     @Override
     public void periodic() {
+        if (follower != null && isCloseSolo() && hive == Hive.FAR && !closeSoloSawFarTag) {
+            hasCloseSoloTargetTag();
+        }
         if (follower != null && robot.turret.isAligned()) {
             boolean usingVision = robot.turret.getVisionTagId() >= 0;
             if (alignedSinceNanos == 0 || alignedWithVision != usingVision) {
@@ -466,7 +617,7 @@ public abstract class BaseModularAuto extends BaseAuto {
         }
         telemetry.addData("Modular auto", status);
         telemetry.addData("Last path timeout", lastPathTimeout);
-        telemetry.addData("Hive attempts", plan == null ? "Not configured" : plan.summary());
+        telemetry.addData("Hive attempts", plan == null ? "Not configured" : planSummary());
         telemetry.addData("Last shot", lastShot);
         telemetry.addData("Tip result", lastTip);
         if (!parkReason.isEmpty()) telemetry.addData("Parking reason", parkReason);

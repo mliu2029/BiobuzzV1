@@ -2,7 +2,7 @@
   "nodes": {
     "CLOSE_START": [
       53.0036,
-      9.0,
+      8.0,
       90.0
     ],
     "CLOSE_SHOT": [
@@ -16,13 +16,13 @@
       270.0
     ],
     "GARDEN_PREP": [
-      8.75,
+      7.0,
       18.2961,
       270.0
     ],
     "GARDEN": [
-      8.75,
-      11.0,
+      7.0,
+      8.0,
       270.0
     ],
     "FAR_SHOT": [
@@ -36,8 +36,8 @@
       90.0
     ],
     "FAR_FLOWER": [
-      47.2381,
-      132.3215,
+      45.2381,
+      129.15,
       90.0
     ],
     "SIDE_FLOWER_PREP": [
@@ -46,8 +46,8 @@
       180.0
     ],
     "SIDE_FLOWER": [
-      11.495,
-      46.8662,
+      10.25,
+      48.0662,
       180.0
     ],
     "CLOSE_PARK": [
@@ -62,6 +62,20 @@
     ]
   },
   "routes": {
+    "GARDEN_PREP>GARDEN": [
+      {
+        "a": "GARDEN_PREP",
+        "b": "GARDEN",
+        "c": []
+      }
+    ],
+    "GARDEN>GARDEN_PREP": [
+      {
+        "a": "GARDEN",
+        "b": "GARDEN_PREP",
+        "c": []
+      }
+    ],
     "CLOSE_SHOT>GARDEN": [
       {
         "a": "CLOSE_SHOT",
@@ -252,7 +266,7 @@
       {
         "a": "FAR_SHOT",
         "b": "GARDEN_PREP",
-        "c": []
+        "c": [[26.0, 66.0, 0.0]]
       },
       {
         "a": "GARDEN_PREP",
@@ -416,6 +430,30 @@
       {
         "a": "SIDE_FLOWER_PREP",
         "b": "FAR_PARK",
+        "c": []
+      }
+    ],
+    "FAR_PARK>GARDEN": [
+      {
+        "a": "FAR_PARK",
+        "b": "GARDEN_PREP",
+        "c": [[21.0, 46.5, 0.0]]
+      },
+      {
+        "a": "GARDEN_PREP",
+        "b": "GARDEN",
+        "c": []
+      }
+    ],
+    "FAR_PARK>SIDE_FLOWER": [
+      {
+        "a": "FAR_PARK",
+        "b": "SIDE_FLOWER_PREP",
+        "c": []
+      },
+      {
+        "a": "SIDE_FLOWER_PREP",
+        "b": "SIDE_FLOWER",
         "c": []
       }
     ],
