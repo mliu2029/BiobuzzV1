@@ -36,10 +36,6 @@ public final class TwoTipPlan {
         tipped[hive.ordinal()] = true;
     }
 
-    public Hive next(Hive current) {
-        return next(current, Mode.SOLO);
-    }
-
     public Hive next(Hive current, Mode mode) {
         if (mode.isPartner()) {
             Hive selected = mode.firstHive(current);
@@ -57,9 +53,5 @@ public final class TwoTipPlan {
     public String summary() {
         return "Close " + attempts[0] + (tipped[0] ? " tipped" : " unconfirmed")
                 + " / Far " + attempts[1] + (tipped[1] ? " tipped" : " unconfirmed");
-    }
-
-    public String shotCounts() {
-        return "Close " + attempts[Hive.CLOSE.ordinal()] + " / Far " + attempts[Hive.FAR.ordinal()];
     }
 }

@@ -6,7 +6,6 @@ import com.bylazar.configurables.annotations.Configurable;
 public final class TurretConfig {
     private TurretConfig() { }
 
-
     public static final double ENCODER_COUNTS_PER_REVOLUTION = 8192.0;
     public static double encoderRevolutionsPerTurretRevolution = 92.0 / 30.0;
     public static int encoderDirection = -1;
@@ -18,22 +17,13 @@ public final class TurretConfig {
     public static double staticPower = 0.04;
     public static double staticPowerRampDegrees = 2;
     public static double manualPower = 0.4;
-    public static volatile double maxPower = 0.8;
+    public static double maxPower = 0.8;
     public static double toleranceDegrees = 2;
     public static double halfwayY = 70.75;
     public static int pipeline = 0;
     public static double visionOffsetDegrees = 0;
     public static double txToCcwSign = -1;
     public static double acquireDegrees = 10;
-    public static double maxFrameAgeMs = 100;
-
-    public static boolean isEncoderConfigured() {
-        return Double.isFinite(encoderRevolutionsPerTurretRevolution)
-                && encoderRevolutionsPerTurretRevolution > 0
-                && (encoderDirection == 1 || encoderDirection == -1)
-                && Double.isFinite(getDegreesPerEncoderTick())
-                && getDegreesPerEncoderTick() != 0;
-    }
 
     public static double getDegreesPerEncoderTick() {
         return encoderDirection * 360.0

@@ -11,12 +11,10 @@ import com.pedropathing.ivy.commands.Commands;
 import com.pedropathing.math.Pose;
 import dev.nextftc.robot.opmode.NextAutonomous;
 import org.firstinspires.ftc.teamcode.Robot;
-import org.firstinspires.ftc.teamcode.mechanisms.Drivetrain.PathResult;
 import org.firstinspires.ftc.teamcode.opmodes.auto.core.BaseAuto;
 import org.firstinspires.ftc.teamcode.util.Alliance;
 import org.firstinspires.ftc.teamcode.util.Calculations;
 import org.firstinspires.ftc.teamcode.util.HiveTarget;
-import org.firstinspires.ftc.teamcode.util.TurretConfig;
 
 @NextAutonomous(name = "red 3 tip?", group = "Testing")
 public class RedThreeTipAutoTest extends BaseAuto {
@@ -56,9 +54,8 @@ public class RedThreeTipAutoTest extends BaseAuto {
 
     @Override
     public void start() {
-        if (!startAuto(Alliance.RED, START)) return;
+        startAuto(Alliance.RED, START);
         startNanos = System.nanoTime();
-        robot.limelight.setPipeline(TurretConfig.pipeline);
         robot.turret.setOdometryVisionEnabled(true);
 
         sequential(
@@ -98,10 +95,8 @@ public class RedThreeTipAutoTest extends BaseAuto {
                 }),
                 followPath(Paths.curve(FINAL_SHOT, POSES.of(1.6282, 46.3063, 0),
                         POSES.of(11.7508, 96.0662, 0), PARK).linear(FINAL_SHOT, PARK), "11 - Park")
-        ).until(() -> timeExpired() || pathFailed()).then(Commands.instant(() -> {
-            if (timeExpired()) status = "30-second limit reached";
-            else if (pathFailed()) status = "Path stopped: " + robot.drivetrain.getLastPathResult();
-            else status = "Parked";
+        ).until(this::timeExpired).then(Commands.instant(() -> {
+            status = timeExpired() ? "30-second limit reached" : "Parked";
             robot.stopImmediately();
         })).schedule();
     }
@@ -115,7 +110,7 @@ public class RedThreeTipAutoTest extends BaseAuto {
     }
 
     private void setShotSpeed(Pose pose) {
-        robot.shooter.setVelocity(Calculations.velocity(Math.hypot(target.x - pose.x(), target.y - pose.y())));
+        robot.shooter.setVelocity(Calculations.velocity(target.distanceTo(pose)));
     }
 
     private Command collect(boolean rampRaised, HiveTarget nextHive, Pose nextShot) {
@@ -163,11 +158,6 @@ public class RedThreeTipAutoTest extends BaseAuto {
 
     private boolean timeExpired() {
         return System.nanoTime() - startNanos >= AUTO_LIMIT_MS * 1_000_000L;
-    }
-
-    private boolean pathFailed() {
-        PathResult result = robot.drivetrain.getLastPathResult();
-        return result == PathResult.TIMED_OUT || result == PathResult.CANCELLED;
     }
 
     @Override

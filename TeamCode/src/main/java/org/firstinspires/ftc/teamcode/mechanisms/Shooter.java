@@ -11,92 +11,60 @@ import dev.nextftc.units.Units;
 public class Shooter implements Mechanism {
     public static final double TICKS_PER_REVOLUTION = 28.0;
 
-    public static volatile double kP = 0.001867;
-    public static volatile double kS = 0.0;
-    public static volatile double kV = 0.0001587;
-    public static volatile double toleranceRPM = 160.0;
+    public static double kP = 0.001867;
+    public static double kS = 0.0;
+    public static double kV = 0.0001587;
+    public static double toleranceRPM = 160.0;
 
-    public static volatile double defaultRPM = 3480.0;
+    public static double defaultRPM = 3480.0;
 
-    public static volatile boolean bangBangEnabled = false;
-    public static volatile double bangBangThresholdRPM = 300.0;
-    public static volatile double bangBangPower = 1.0;
+    public static boolean bangBangEnabled = false;
+    public static double bangBangThresholdRPM = 300.0;
+    public static double bangBangPower = 1.0;
 
     private final NextMotor flywheel = new NextMotor("flywheel", Units.Rotations.of(1.0 / TICKS_PER_REVOLUTION));
-    private boolean enabled;
-    private boolean initialized;
-    private double targetRPM = defaultRPM;
+    private double targetRPM;
     private boolean bangBangActive;
-    private double appliedSetpointRPM = -1;
 
-    public final Command runFlywheel = instant(() -> setVelocity(targetRPM > 0 ? targetRPM : defaultRPM));
+    public final Command runFlywheel = instant(() -> setVelocity(defaultRPM));
     public final Command stopFlywheel = instant(this::stopImmediately);
 
-    public Command adjustRPM(double delta) {
-        return instant(() -> adjustVelocity(delta));
-    }
-
-    public void adjustVelocity(double delta) {
-        double base = enabled && targetRPM > 0 ? targetRPM : defaultRPM;
-        setVelocity(Math.max(0, base + delta));
-    }
-
     public void initialize() {
-        targetRPM = defaultRPM;
-        stopImmediately();
         flywheel.setDirection(NextMotor.Direction.REVERSE);
         setVelocityConstants(kP, kS, kV);
-        initialized = true;
+        stopImmediately();
     }
 
     public void setVelocity(double rpm) {
-        double requested = Math.max(0, rpm);
-        if (targetRPM == requested && enabled == (requested > 0)) return;
-        targetRPM = requested;
-        enabled = targetRPM > 0;
-        appliedSetpointRPM = -1;
-        if (enabled) {
-            applyControl();
-        } else {
+        rpm = Math.max(0, rpm);
+        if (rpm == targetRPM) return;
+        targetRPM = rpm;
+        if (targetRPM == 0) {
             stopImmediately();
+        } else {
+            flywheel.setVelocitySetpoint(Units.RotationsPerMinute.of(targetRPM));
         }
     }
 
     @Override
     public void periodic() {
-        if (initialized && enabled) applyControl();
-    }
-
-    private void applyControl() {
+        if (!isEnabled() || !bangBangEnabled) return;
         double error = targetRPM - getFlywheelVelocity();
-        if (bangBangEnabled) {
-            // Hysteresis: leave bang-bang only once inside half the threshold.
-            double limit = bangBangActive ? bangBangThresholdRPM * 0.5 : bangBangThresholdRPM;
-            if (error > limit) {
-                bangBangActive = true;
-                appliedSetpointRPM = -1;
-                flywheel.setThrottle(bangBangPower);
-                return;
-            }
-            if (error < -limit) {
-                bangBangActive = true;
-                appliedSetpointRPM = -1;
-                flywheel.setThrottle(0);
-                return;
-            }
-        }
-        if (bangBangActive || appliedSetpointRPM != targetRPM) {
-            if (bangBangActive) flywheel.getVelocityPID().reset();
+        if (Math.abs(error) > bangBangThresholdRPM) {
+            // Far from target: full power (or coast), then hand back to the velocity PID.
+            bangBangActive = true;
+            flywheel.setThrottle(error > 0 ? bangBangPower : 0);
+        } else if (bangBangActive) {
             bangBangActive = false;
-            appliedSetpointRPM = targetRPM;
+            flywheel.getVelocityPID().reset();
             flywheel.setVelocitySetpoint(Units.RotationsPerMinute.of(targetRPM));
         }
     }
 
     public void setBangBang(boolean enabled, double thresholdRPM, double power) {
         bangBangEnabled = enabled;
-        bangBangThresholdRPM = Math.max(0, thresholdRPM);
-        bangBangPower = Math.max(0, Math.min(1, power));
+        bangBangThresholdRPM = thresholdRPM;
+        bangBangPower = power;
     }
 
     public boolean isBangBangActive() { return bangBangActive; }
@@ -115,27 +83,16 @@ public class Shooter implements Mechanism {
     }
 
     public double getFlywheelPower() { return flywheel.getThrottle(); }
-    public boolean isEnabled() { return enabled; }
+    public boolean isEnabled() { return targetRPM > 0; }
 
     public boolean isReady() {
-        return enabled && targetRPM > 0
-                && Math.abs(getFlywheelVelocity() - targetRPM) <= toleranceRPM;
+        return isEnabled() && Math.abs(getFlywheelVelocity() - targetRPM) <= toleranceRPM;
     }
 
     public void stopImmediately() {
-        enabled = false;
+        targetRPM = 0;
         bangBangActive = false;
-        appliedSetpointRPM = -1;
         flywheel.getVelocityPID().reset();
         flywheel.setThrottle(0);
-        if (initialized) {
-            flywheel.update();
-        }
-    }
-
-    public void prepareForInit() {
-        initialized = false;
-        targetRPM = defaultRPM;
-        stopImmediately();
     }
 }

@@ -4,9 +4,8 @@ import com.pedropathing.api.Paths;
 import com.pedropathing.api.PoseFactory;
 import com.pedropathing.math.Pose;
 import com.pedropathing.paths.Path;
-import java.util.ArrayList;
+import com.pedropathing.paths.interpolator.Interpolator;
 import java.util.Arrays;
-import java.util.Collections;
 import java.util.EnumMap;
 import java.util.List;
 import org.firstinspires.ftc.teamcode.util.Alliance;
@@ -14,15 +13,18 @@ import org.firstinspires.ftc.teamcode.util.Calculations;
 
 public final class TwoTipRoutes {
     public static final double FIELD_SIZE_INCHES = 141.5;
+    private static final double CHASSIS_HALF_LENGTH_INCHES = 8.0;
     private static final PoseFactory POSES = PoseFactory.degrees();
     private static final double GARDEN_LANE_X = 7;
     private static final double FORWARD_FAR_SHOT_HEADING_DEGREES = 65.0;
     private static final double FAR_SHOT_TO_GARDEN_TURN_END = 0.55;
+    private static final double FAR_PARTNER_FLOWER_TURN_START = 0.35;
     public enum Stop {
-        CLOSE_START(53.0036, 8.0, 90),
+        CLOSE_START(53.0036, CHASSIS_HALF_LENGTH_INCHES, 90),
         CLOSE_SHOT(29.23, 18.08, 90),
 
         FAR_START(30.257825, 132.73728, 270),
+        FAR_PARTNER_START(16.50773966246547, FIELD_SIZE_INCHES - CHASSIS_HALF_LENGTH_INCHES, 270),
         GARDEN_PREP(GARDEN_LANE_X, 18.2961, 270),
         GARDEN(GARDEN_LANE_X, 8.0, 270),
         FAR_SHOT(29.23, 123.42, 270),
@@ -43,12 +45,8 @@ public final class TwoTipRoutes {
         private Leg(Stop from, Stop to, Pose... controls) {
             this.from = from;
             this.to = to;
-            this.controls = Collections.unmodifiableList(Arrays.asList(controls.clone()));
+            this.controls = Arrays.asList(controls);
         }
-        public Path path(Pose actualStart) {
-            return path(actualStart, Alliance.RED);
-        }
-
         public Path path(Pose actualStart, Alliance alliance) {
             Pose target = targetPose(alliance);
             if (controls.isEmpty()) return Paths.line(actualStart, target).linear(actualStart, target);
@@ -63,10 +61,16 @@ public final class TwoTipRoutes {
                 // Finish the turn before passing Side Flower near the wall.
                 return curve.linear(actualStart, target, FAR_SHOT_TO_GARDEN_TURN_END);
             }
+            if (from == Stop.FAR_PARTNER_START && to == Stop.FAR_FLOWER_PREP) {
+                // Leave the perimeter before the outside rear corner swings toward the wall.
+                return curve.heading(Interpolator.piecewise()
+                        .until(FAR_PARTNER_FLOWER_TURN_START, Interpolator.constant(actualStart))
+                        .until(1.0, Interpolator.linear(actualStart, target)));
+            }
             return curve.linear(actualStart, target);
         }
 
-        public Pose targetPose(Alliance alliance) {
+        private Pose targetPose(Alliance alliance) {
             Pose target = to.pose;
             if (to == Stop.FAR_SHOT && (from == Stop.CLOSE_SHOT || from == Stop.SIDE_FLOWER_PREP)) {
                 target = POSES.of(target.x(), target.y(), FORWARD_FAR_SHOT_HEADING_DEGREES);
@@ -74,11 +78,6 @@ public final class TwoTipRoutes {
             return transformPose(target, alliance);
         }
 
-        public Pose startPose(Alliance alliance) {
-            return transformPose(from.pose, alliance);
-        }
-
-        public List<Pose> controlPoints() { return controls; }
         private Leg reversed() {
             Pose[] reversed = new Pose[controls.size()];
             for (int i = 0; i < reversed.length; i++) reversed[i] = controls.get(reversed.length - 1 - i);
@@ -115,15 +114,10 @@ public final class TwoTipRoutes {
         pair(leg(Stop.FAR_SHOT, Stop.SIDE_FLOWER_PREP),
                 leg(Stop.SIDE_FLOWER_PREP, Stop.SIDE_FLOWER));
 
-        register(leg(Stop.FAR_START, Stop.GARDEN_PREP),
-                leg(Stop.GARDEN_PREP, Stop.GARDEN));
-        register(leg(Stop.FAR_START, Stop.FAR_FLOWER_PREP, 31.5, 130.5),
-                leg(Stop.FAR_FLOWER_PREP, Stop.FAR_FLOWER));
-        register(leg(Stop.FAR_START, Stop.SIDE_FLOWER_PREP),
-                leg(Stop.SIDE_FLOWER_PREP, Stop.SIDE_FLOWER));
+        registerFarStartRoutes(Stop.FAR_START);
+        registerFarStartRoutes(Stop.FAR_PARTNER_START);
 
         pair(leg(Stop.CLOSE_SHOT, Stop.FAR_SHOT));
-        register(leg(Stop.FAR_START, Stop.CLOSE_SHOT));
 
         register(leg(Stop.CLOSE_SHOT, Stop.FAR_PARK));
         register(leg(Stop.FAR_SHOT, Stop.FAR_PARK));
@@ -133,11 +127,9 @@ public final class TwoTipRoutes {
                 leg(Stop.FAR_FLOWER_PREP, Stop.FAR_PARK));
         pair(leg(Stop.SIDE_FLOWER, Stop.SIDE_FLOWER_PREP),
                 leg(Stop.SIDE_FLOWER_PREP, Stop.FAR_PARK));
-        register(leg(Stop.FAR_START, Stop.FAR_PARK));
 
         register(leg(Stop.CLOSE_SHOT, Stop.CLOSE_PARK));
         register(leg(Stop.FAR_SHOT, Stop.CLOSE_PARK));
-        register(leg(Stop.FAR_START, Stop.CLOSE_PARK));
         register(leg(Stop.GARDEN, Stop.GARDEN_PREP), leg(Stop.GARDEN_PREP, Stop.CLOSE_PARK, 21, 46.5));
         register(leg(Stop.FAR_FLOWER, Stop.FAR_FLOWER_PREP),
                 leg(Stop.FAR_FLOWER_PREP, Stop.CLOSE_PARK, 27, 96));
@@ -145,8 +137,16 @@ public final class TwoTipRoutes {
                 leg(Stop.SIDE_FLOWER_PREP, Stop.CLOSE_PARK, 27, 76));
     }
 
+    private void registerFarStartRoutes(Stop start) {
+        register(leg(start, Stop.GARDEN_PREP), leg(Stop.GARDEN_PREP, Stop.GARDEN));
+        register(leg(start, Stop.FAR_FLOWER_PREP, 31.5, 130.5), leg(Stop.FAR_FLOWER_PREP, Stop.FAR_FLOWER));
+        register(leg(start, Stop.SIDE_FLOWER_PREP), leg(Stop.SIDE_FLOWER_PREP, Stop.SIDE_FLOWER));
+        register(leg(start, Stop.CLOSE_SHOT));
+        register(leg(start, Stop.CLOSE_PARK));
+        register(leg(start, Stop.FAR_PARK));
+    }
+
     private static Leg leg(Stop from, Stop to, double... xy) {
-        if (xy.length % 2 != 0) throw new IllegalArgumentException("Control points need X/Y pairs");
         Pose[] controls = new Pose[xy.length / 2];
         for (int i = 0; i < controls.length; i++) controls[i] = POSES.of(xy[2*i], xy[2*i+1], 0);
         return new Leg(from, to, controls);
@@ -160,38 +160,26 @@ public final class TwoTipRoutes {
     }
 
     private void register(Leg... legs) {
-        for (int i = 1; i < legs.length; i++) {
-            if (legs[i-1].to != legs[i].from) throw new IllegalArgumentException("Disconnected route");
-        }
-        Stop from = legs[0].from;
-        Stop to = legs[legs.length - 1].to;
-        EnumMap<Stop, List<Leg>> destinations = routes.get(from);
-        if (destinations == null) {
-            destinations = new EnumMap<>(Stop.class);
-            routes.put(from, destinations);
-        }
-        destinations.put(to, Collections.unmodifiableList(new ArrayList<>(Arrays.asList(legs))));
+        routes.computeIfAbsent(legs[0].from, k -> new EnumMap<>(Stop.class))
+                .put(legs[legs.length - 1].to, Arrays.asList(legs));
     }
 
     public List<Leg> between(Stop from, Stop to) {
-        if (from == to) return Collections.emptyList();
-        EnumMap<Stop, List<Leg>> destinations = routes.get(from);
-        List<Leg> route = destinations == null ? null : destinations.get(to);
-        if (route == null) throw new IllegalArgumentException("No scenario route from " + from + " to " + to);
-        return route;
+        return routes.get(from).get(to);
     }
 
     public static Stop pickup(TwoTipPlan.Pickup pickup) {
-        switch (pickup) {
-            case GARDEN: return Stop.GARDEN;
-            case FAR_FLOWER: return Stop.FAR_FLOWER;
-            case SIDE_FLOWER: return Stop.SIDE_FLOWER;
-            default: throw new IllegalArgumentException("Unknown pickup");
-        }
+        return pickup == TwoTipPlan.Pickup.GARDEN ? Stop.GARDEN
+                : pickup == TwoTipPlan.Pickup.FAR_FLOWER ? Stop.FAR_FLOWER : Stop.SIDE_FLOWER;
     }
 
     public static Stop start(TwoTipPlan.Hive side) {
         return side == TwoTipPlan.Hive.CLOSE ? Stop.CLOSE_START : Stop.FAR_START;
+    }
+
+    public static Stop start(TwoTipPlan.Hive side, TwoTipPlan.Mode mode) {
+        return side == TwoTipPlan.Hive.FAR && mode == TwoTipPlan.Mode.PARTNER_FAR
+                ? Stop.FAR_PARTNER_START : start(side);
     }
 
     public static Stop shooting(TwoTipPlan.Hive hive) {
@@ -203,7 +191,7 @@ public final class TwoTipRoutes {
     }
 
     public static Pose transformPose(Pose pose, Alliance alliance) {
-        if (alliance == Alliance.RED || pose == null) return pose;
+        if (alliance == Alliance.RED) return pose;
         double x = FIELD_SIZE_INCHES - pose.x();
         double y = FIELD_SIZE_INCHES - pose.y();
         double headingDegrees = Calculations.normalize(Math.toDegrees(pose.heading()) + 180.0);
@@ -213,18 +201,4 @@ public final class TwoTipRoutes {
     public static Pose startPose(TwoTipPlan.Hive side, Alliance alliance) {
         return transformPose(start(side).pose, alliance);
     }
-
-    public static Pose shootingPose(TwoTipPlan.Hive hive, Alliance alliance) {
-        return transformPose(shooting(hive).pose, alliance);
-    }
-
-    public static Pose parkPose(TwoTipPlan.Hive side, Alliance alliance) {
-        return transformPose(park(side).pose, alliance);
-    }
-
-    public static Pose pickupPose(TwoTipPlan.Pickup pickup, Alliance alliance) {
-        return transformPose(pickup(pickup).pose, alliance);
-    }
-
-    public static double distance(Pose a, Pose b) { return Math.hypot(a.x()-b.x(), a.y()-b.y()); }
 }

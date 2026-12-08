@@ -13,8 +13,6 @@ public enum Alliance {
     }
 
     public HiveTarget targetForY(double y, double halfwayY) {
-        if (!Double.isFinite(y) || !Double.isFinite(halfwayY)) return null;
         return y < halfwayY ? close : far;
     }
-
 }

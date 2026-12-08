@@ -11,10 +11,10 @@ import org.firstinspires.ftc.teamcode.util.Alliance;
 @Configurable
 @NextTeleop(name = "odo turret test", group = "Tuning")
 public class OdoTurretTest extends MainTeleOp {
-    public static volatile double shooterVelocity = 0;
-    public static volatile boolean autoShooterVelocity = true;
-    public static volatile boolean blueAlliance = false;
-    public static volatile boolean useVision = true;
+    public static double shooterVelocity = 0;
+    public static boolean autoShooterVelocity = true;
+    public static boolean blueAlliance = false;
+    public static boolean useVision = true;
 
     public OdoTurretTest(Robot robot) {
         super(robot, blueAlliance ? Alliance.BLUE : Alliance.RED);
@@ -36,9 +36,7 @@ public class OdoTurretTest extends MainTeleOp {
 
     @Override
     protected void addAdditionalDriverTelemetry() {
-        double dist = getHiveDistance();
-        addDriverData("Hive dist", Double.isFinite(dist)
-                ? String.format(Locale.US, "%.1f in", dist) : "--");
+        addDriverData("Hive dist", String.format(Locale.US, "%.1f in", getHiveDistance()));
         addDriverData("Vision enabled", useVision);
         addDriverData("Angle source", "REV through-bore encoder; manual/startup zero");
         addDriverData("Turret ticks / power", String.format(Locale.US, "%d / %.3f",

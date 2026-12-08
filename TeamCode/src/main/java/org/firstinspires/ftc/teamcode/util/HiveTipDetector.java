@@ -2,88 +2,47 @@ package org.firstinspires.ftc.teamcode.util;
 
 import com.qualcomm.hardware.limelightvision.LLResult;
 import com.qualcomm.hardware.limelightvision.LLResultTypes.FiducialResult;
+import java.util.function.IntPredicate;
 
+// Arms once the hive's tag is seen, then reports a tip once the tag has been gone for LOSS_NANOS.
 public final class HiveTipDetector {
-    public enum State { WAITING_FOR_TAG, VISIBLE, TAG_LOST, UNKNOWN }
+    public enum State { WAITING_FOR_TAG, VISIBLE, TAG_LOST }
     private static final long LOSS_NANOS = 200_000_000L;
-    private final int tagId;
-    private final int pipeline;
-    private double lastTimestamp = Double.NEGATIVE_INFINITY;
-    private long lastFreshFrameNanos = Long.MIN_VALUE;
-    private long missingSinceNanos = Long.MIN_VALUE;
+    private final IntPredicate acceptsTag;
+    private long missingSinceNanos = -1;
     private State state = State.WAITING_FOR_TAG;
 
-    public HiveTipDetector(int tagId, int pipeline) {
-        this.tagId = tagId;
-        this.pipeline = pipeline;
+    public HiveTipDetector(int tagId) {
+        this(id -> id == tagId);
+    }
+
+    public HiveTipDetector(HiveTarget target) {
+        this(target::acceptsTag);
+    }
+
+    private HiveTipDetector(IntPredicate acceptsTag) {
+        this.acceptsTag = acceptsTag;
     }
 
     public void update(LLResult result, long now) {
-        if (result == null) {
-            unavailable(now);
-            return;
-        }
-        boolean visible = false;
-        if (result.isValid() && result.getFiducialResults() != null) {
-            for (FiducialResult tag : result.getFiducialResults()) {
-                if (tag.getFiducialId() == tagId) {
-                    visible = true;
-                    break;
-                }
-            }
-        }
-        observe(result.getPipelineIndex(),
-                result.getStaleness() + result.getCaptureLatency() + result.getTargetingLatency(),
-                result.getTimestamp(), visible, now);
-    }
-
-    void observe(int framePipeline, double ageMs, double timestamp, boolean visible, long now) {
-        if (terminal() || cameraGap(now)) return;
-        if (framePipeline != pipeline) {
-            invalidate();
-            return;
-        }
-        if (!(ageMs >= 0 && ageMs <= TurretConfig.maxFrameAgeMs)
-                || !Double.isFinite(timestamp) || timestamp <= 0) {
-            unavailable(now);
-            return;
-        }
-        if (timestamp < lastTimestamp) {
-            invalidate();
-            return;
-        }
-        if (timestamp == lastTimestamp) return;
-        lastTimestamp = timestamp;
-        lastFreshFrameNanos = now;
-        if (visible) {
+        if (state == State.TAG_LOST) return;
+        if (seesTag(result)) {
             state = State.VISIBLE;
-            missingSinceNanos = Long.MIN_VALUE;
+            missingSinceNanos = -1;
         } else if (state == State.VISIBLE) {
-            if (missingSinceNanos == Long.MIN_VALUE) missingSinceNanos = now;
+            if (missingSinceNanos < 0) missingSinceNanos = now;
             else if (now - missingSinceNanos >= LOSS_NANOS) state = State.TAG_LOST;
         }
     }
 
-    private void unavailable(long now) {
-        if (terminal()) return;
-        missingSinceNanos = Long.MIN_VALUE;
-        cameraGap(now);
-    }
-
-    private boolean cameraGap(long now) {
-        if (lastFreshFrameNanos != Long.MIN_VALUE && now - lastFreshFrameNanos >= LOSS_NANOS) {
-            invalidate();
-            return true;
+    private boolean seesTag(LLResult result) {
+        if (result == null || !result.isValid()) return false;
+        for (FiducialResult tag : result.getFiducialResults()) {
+            if (acceptsTag.test(tag.getFiducialId())) return true;
         }
         return false;
     }
 
-    private boolean terminal() {
-        return state == State.UNKNOWN || state == State.TAG_LOST;
-    }
-
-    public void invalidate() { state = State.UNKNOWN; }
-    public boolean isArmed() { return state == State.VISIBLE; }
     public boolean tipped() { return state == State.TAG_LOST; }
     public State state() { return state; }
 }

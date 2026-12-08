@@ -1,5 +1,7 @@
 package org.firstinspires.ftc.teamcode.util;
 
+import com.pedropathing.math.Pose;
+
 public enum HiveTarget {
         RED_CLOSE(58.01, 54.30, 34),
         BLUE_CLOSE(83.51, 54.30, 38),
@@ -18,5 +20,9 @@ public enum HiveTarget {
 
     public boolean acceptsTag(int id) {
         return id >= firstTagId && id < firstTagId + 4;
+    }
+
+    public double distanceTo(Pose pose) {
+        return Math.hypot(x - pose.x(), y - pose.y());
     }
 }

@@ -2,9 +2,9 @@ package org.firstinspires.ftc.teamcode.mechanisms;
 
 import com.pedropathing.ivy.Command;
 import com.pedropathing.math.Pose;
-import com.qualcomm.hardware.lynx.LynxModule;
 import com.qualcomm.hardware.limelightvision.LLResult;
 import com.qualcomm.hardware.limelightvision.LLResultTypes.FiducialResult;
+import com.qualcomm.hardware.lynx.LynxModule;
 import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.DcMotorImplEx;
 import com.qualcomm.robotcore.hardware.HardwareMap;
@@ -19,7 +19,8 @@ import org.firstinspires.ftc.teamcode.util.HiveTarget;
 import org.firstinspires.ftc.teamcode.util.TurretConfig;
 
 public class Turret implements Mechanism {
-    private enum Mode { OFF, MANUAL, LIMELIGHT, ODOMETRY }
+    // In AUTO, visionTagId >= 0 means a Limelight correction replaced the odometry setpoint.
+    private enum Mode { OFF, MANUAL, AUTO }
     private static final double[] TAG_X_INCHES = {-6.5, -2.75, 2.75, 6.5};
 
     private DcMotorImplEx turretMotor;
@@ -30,22 +31,13 @@ public class Turret implements Mechanism {
     private HiveTarget target;
     private HiveTarget requestedTarget;
     private Mode mode = Mode.OFF;
-    private boolean initialized;
     private boolean visionEnabled;
     private int zeroTicks;
-    private double degreesPerEncoderTick = Double.NaN;
     private double manualDirection;
     private double targetDegrees = Double.NaN;
-    private int recenterCount;
-
     private int visionTagId = -1;
     private double visionErrorDegrees = Double.NaN;
-    private double visionFrameAgeMs = Double.NaN;
-    private int visionPipeline = -1;
-    private String visionStatus = "Vision disabled";
-    private String motionStatus = "Auto aim off";
     private double visionDegrees = Double.NaN;
-    private LLResult aimFrame;
 
     public final Command toggleRecenter = instant(this::toggleManualRecenter);
     public final Command manualLeft = instant(() -> setManualInput(true, false));
@@ -56,29 +48,20 @@ public class Turret implements Mechanism {
         this.limelight = limelight;
     }
 
-    public void initialize(HardwareMap hardwareMap, Alliance alliance) {
-        initialize(hardwareMap, alliance, null);
-    }
-
+    // savedZeroTicks keeps the encoder reference from Auto; pass null to zero at the current position.
     public void initialize(HardwareMap hardwareMap, Alliance alliance, Integer savedZeroTicks) {
         this.alliance = alliance;
         target = alliance.close;
         requestedTarget = null;
         poseSupplier = null;
         visionEnabled = false;
-        recenterCount = 0;
         turretMotor = hardwareMap.get(DcMotorImplEx.class, "turret");
-        turretMotor.setPower(0);
         turretMotor.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
-        for (LynxModule hub : hardwareMap.getAll(LynxModule.class)) {
-            hub.clearBulkCache();
-        }
-        // Keep the encoder count continuous from Auto through TeleOp.
+        for (LynxModule hub : hardwareMap.getAll(LynxModule.class)) hub.clearBulkCache();
         zeroTicks = savedZeroTicks != null ? savedZeroTicks : turretMotor.getCurrentPosition();
-        updateEncoderScale();
         turret.setZeroPowerBehavior(NextMotor.ZeroPowerBehavior.BRAKE);
-        initialized = true;
         limelight.initialize();
+        limelight.setPipeline(TurretConfig.pipeline);
         stopImmediately();
     }
 
@@ -86,6 +69,7 @@ public class Turret implements Mechanism {
         useOdometryAim(pose, null);
     }
 
+    // hive == null picks the close or far hive from the robot's Y position.
     public void useOdometryAim(Supplier<Pose> pose, HiveTarget hive) {
         poseSupplier = pose;
         requestedTarget = hive;
@@ -96,26 +80,18 @@ public class Turret implements Mechanism {
     public void setOdometryVisionEnabled(boolean enabled) {
         if (visionEnabled == enabled) return;
         visionEnabled = enabled;
-        resetAim();
+        resetAimTracking();
     }
 
-    public void resetAimTracking() {
-        resetAim();
-    }
-
-    public void resumeAutoAim() {
-        if (!initialized) return;
-        if (mode == Mode.MANUAL) {
-            zeroTicks = getEncoderTicks();
-            recenterCount++;
-        }
+    private void resumeAutoAim() {
+        // Leaving manual mode re-zeros the turret where the driver left it.
+        if (mode == Mode.MANUAL) zeroTicks = getEncoderTicks();
         manualDirection = 0;
-        mode = Mode.ODOMETRY;
-        resetAim();
+        mode = Mode.AUTO;
+        resetAimTracking();
     }
 
     public void toggleManualRecenter() {
-        if (!initialized) return;
         if (mode == Mode.MANUAL) {
             resumeAutoAim();
         } else {
@@ -131,14 +107,11 @@ public class Turret implements Mechanism {
     public void stopImmediately() {
         mode = Mode.OFF;
         manualDirection = 0;
-        motionStatus = "Auto aim off";
-        resetAim();
-        if (initialized) turret.update();
+        resetAimTracking();
     }
 
-    private void resetAim() {
+    public void resetAimTracking() {
         targetDegrees = Double.NaN;
-        aimFrame = null;
         visionTagId = -1;
         visionDegrees = Double.NaN;
         visionErrorDegrees = Double.NaN;
@@ -148,48 +121,35 @@ public class Turret implements Mechanism {
 
     @Override
     public void periodic() {
-        if (!initialized) return;
-        updateEncoderScale();
-        if (!TurretConfig.isEncoderConfigured()) {
-            resetAim();
-            motionStatus = "Turret disabled: configure encoder ratio and direction";
-            turret.update();
-            return;
-        }
         if (mode == Mode.OFF) return;
         double current = getDegrees();
+
         if (mode == Mode.MANUAL) {
-            double direction = manualDirection;
-            if ((current <= TurretConfig.minDegrees && direction < 0)
-                    || (current >= TurretConfig.maxDegrees && direction > 0)) direction = 0;
-            setLimitedPower(direction * TurretConfig.manualPower);
-            motionStatus = direction == 0 ? "Manual: stopped" : "Manual bumper control";
+            boolean atLimit = manualDirection < 0 ? current <= TurretConfig.minDegrees
+                    : manualDirection > 0 && current >= TurretConfig.maxDegrees;
+            setPower(atLimit ? 0 : manualDirection * TurretConfig.manualPower);
             return;
+        }
+
+        Pose pose = poseSupplier.get();
+        HiveTarget selected = requestedTarget != null ? requestedTarget
+                : alliance.targetForY(pose.y(), TurretConfig.halfwayY);
+        if (selected != target) {
+            target = selected;
+            visionDegrees = Double.NaN;
+            turret.getPositionPID().reset();
         }
 
         visionTagId = -1;
         visionErrorDegrees = Double.NaN;
-        aimFrame = null;
-        visionFrameAgeMs = Double.NaN;
-        visionPipeline = -1;
-        visionStatus = "Vision disabled";
-        Pose pose = poseSupplier == null ? null : poseSupplier.get();
-        double odometryDegrees = pose == null ? Double.NaN : selectOdometryBearing(pose);
-        targetDegrees = reachable(odometryDegrees, current);
-        mode = Mode.ODOMETRY;
-        if (pose == null) {
-            visionStatus = "Waiting for odometry pose";
-        } else if (visionEnabled && Double.isFinite(targetDegrees)) {
-            updateVision(pose, current);
-        }
-        if (visionTagId < 0) {
-            visionDegrees = Double.NaN;
-        }
-        if (!Double.isFinite(targetDegrees)) {
-            turret.setThrottle(0);
+        targetDegrees = reachable(Calculations.bearing(pose.x(), pose.y(), pose.heading(), target), current);
+        if (visionEnabled && !Double.isNaN(targetDegrees)) updateVision(pose, current);
+        if (visionTagId < 0) visionDegrees = Double.NaN;
+
+        // The hive is outside the turret's travel.
+        if (Double.isNaN(targetDegrees)) {
             turret.getPositionPID().reset();
-            motionStatus = Double.isFinite(odometryDegrees)
-                    ? "Selected hive outside turret travel" : "No valid target bearing";
+            turret.setThrottle(0);
             return;
         }
 
@@ -201,77 +161,34 @@ public class Turret implements Mechanism {
         double staticPower = Math.signum(error) * TurretConfig.staticPower
                 * Math.min(1, Math.abs(error) / TurretConfig.staticPowerRampDegrees);
         double pidPower = turret.getPositionPID().calculateFromReference(targetDegrees, current);
-        setLimitedPower(pidPower + staticPower);
-        motionStatus = isAligned() ? "Aligned; PID holding" : "Aiming";
+        setPower(pidPower + staticPower);
     }
 
-    private void setLimitedPower(double power) {
-        double maxPower = TurretConfig.maxPower;
-        if (!Double.isFinite(power) || !Double.isFinite(maxPower)) {
-            turret.setThrottle(0);
-            return;
-        }
-        maxPower = Range.clip(maxPower, 0, 1);
-        turret.setThrottle(Range.clip(power, -maxPower, maxPower));
+    private void setPower(double power) {
+        turret.setThrottle(Range.clip(power, -TurretConfig.maxPower, TurretConfig.maxPower));
     }
 
-    private void updateEncoderScale() {
-        double scale = TurretConfig.isEncoderConfigured() ? TurretConfig.getDegreesPerEncoderTick() : 0;
-        if (Double.compare(scale, degreesPerEncoderTick) == 0) return;
-        degreesPerEncoderTick = scale;
-        resetAim();
-    }
-
-    private double selectOdometryBearing(Pose pose) {
-        HiveTarget selected = requestedTarget != null ? requestedTarget
-                : alliance.targetForY(pose.y(), TurretConfig.halfwayY);
-        if (selected == null) return Double.NaN;
-        if (selected != target) {
-            target = selected;
-            visionDegrees = Double.NaN;
-            turret.getPositionPID().reset();
-        }
-        return bearing(pose);
-    }
-
+    // Replaces the odometry setpoint with a Limelight correction when a hive tag is close to center.
     private void updateVision(Pose pose, double current) {
-        limelight.setPipeline(TurretConfig.pipeline);
         LLResult result = limelight.getLatestResult();
-        aimFrame = result;
-        if (result == null || !result.isValid()) {
-            visionStatus = "No camera target";
-            return;
-        }
-        visionFrameAgeMs = result.getStaleness() + result.getCaptureLatency() + result.getTargetingLatency();
-        visionPipeline = result.getPipelineIndex();
-        if (!Limelight.isCurrentTagFrame(result, TurretConfig.maxFrameAgeMs)) {
-            visionStatus = "Odometry aim; no current hive tag";
-            return;
-        }
-        double distance = Math.hypot(target.x - pose.x(), target.y - pose.y());
+        if (result == null || !result.isValid()) return;
+        double distance = target.distanceTo(pose);
         for (FiducialResult tag : result.getFiducialResults()) {
             if (!target.acceptsTag(tag.getFiducialId())) continue;
             double tagX = TAG_X_INCHES[tag.getFiducialId() - target.firstTagId];
             double error = tag.getTargetXDegrees()
                     + Math.toDegrees(Math.atan2(-tagX, distance)) + TurretConfig.visionOffsetDegrees;
-            if (!(Math.abs(error) < TurretConfig.acquireDegrees)) continue;
+            if (Math.abs(error) >= TurretConfig.acquireDegrees) continue;
             double requested = Math.abs(error) > TurretConfig.toleranceDegrees
                     ? current + TurretConfig.txToCcwSign * error
-                    : Double.isFinite(visionDegrees) ? visionDegrees : current;
+                    : Double.isNaN(visionDegrees) ? current : visionDegrees;
             double setpoint = reachable(requested, current);
-            if (!Double.isFinite(setpoint)) continue;
+            if (Double.isNaN(setpoint)) continue;
             visionTagId = tag.getFiducialId();
             visionErrorDegrees = error;
             visionDegrees = targetDegrees = setpoint;
-            mode = Mode.LIMELIGHT;
-            visionStatus = "Limelight correction: tag " + visionTagId;
             return;
         }
-        visionStatus = "Odometry aim; no usable tag for " + target;
-    }
-
-    private double bearing(Pose pose) {
-        return Calculations.bearing(pose.x(), pose.y(), pose.heading(), target);
     }
 
     private double reachable(double degrees, double current) {
@@ -279,63 +196,52 @@ public class Turret implements Mechanism {
     }
 
     public double getDegrees() {
-        return initialized && TurretConfig.isEncoderConfigured()
-                ? (getEncoderTicks() - (double) zeroTicks) * TurretConfig.getDegreesPerEncoderTick()
-                : Double.NaN;
+        return (getEncoderTicks() - zeroTicks) * TurretConfig.getDegreesPerEncoderTick();
     }
 
-    public int getEncoderZeroTicks() {
-        return zeroTicks;
-    }
+    public int getEncoderZeroTicks() { return zeroTicks; }
 
     public int getEncoderTicks() {
-        return initialized ? turretMotor.getCurrentPosition() : 0;
+        return turretMotor == null ? 0 : turretMotor.getCurrentPosition();
     }
 
     public double getPidErrorDegrees() { return targetDegrees - getDegrees(); }
 
-    public String getEncoderConfigurationStatus() {
-        return TurretConfig.isEncoderConfigured()
-                ? "REV V2 / ratio " + TurretConfig.encoderRevolutionsPerTurretRevolution
-                        + " / direction " + TurretConfig.encoderDirection
-                : "INVALID ratio/direction: turret output disabled";
-    }
-
     public boolean isAligned() {
-        return mode != Mode.OFF && mode != Mode.MANUAL
+        return mode == Mode.AUTO
                 && Math.abs(targetDegrees - getDegrees()) <= TurretConfig.toleranceDegrees
-                && (mode != Mode.LIMELIGHT || isVisionAligned());
+                && (visionTagId < 0 || isVisionAligned());
     }
 
     public boolean isVisionAligned() {
         return visionTagId >= 0 && Math.abs(visionErrorDegrees) <= TurretConfig.toleranceDegrees;
     }
 
+    // True when odometry says the turret is pointed within toleranceDegrees of the hive, so a
+    // missing tag means the hive is gone rather than out of view.
     public boolean isWithinOdometryAim(double toleranceDegrees) {
-        return mode == Mode.ODOMETRY
+        return mode == Mode.AUTO && visionTagId < 0
                 && Math.abs(Calculations.normalize(getPidErrorDegrees())) <= toleranceDegrees;
     }
 
     public boolean hasCurrentHiveTag() {
-        return Limelight.getHiveView(aimFrame, target, TurretConfig.maxFrameAgeMs) == Limelight.HiveView.VISIBLE;
-    }
-
-    public Limelight.HiveView getAlignedHiveView(double alignedForMs) {
-        if (!isAligned()) return Limelight.HiveView.UNKNOWN;
-        return Limelight.getHiveView(aimFrame, target, alignedForMs);
+        return limelight.seesHive(target);
     }
 
     public HiveTarget getTarget() { return target; }
     public double getTargetDegrees() { return targetDegrees; }
-    public double getPower() { return initialized ? Math.max(-1, Math.min(1, turret.getThrottle())) : 0; }
-    public String getMode() { return mode.name(); }
-    public String getMotionStatus() { return motionStatus; }
+    public double getPower() { return turret.getThrottle(); }
+    public String getMotionStatus() {
+        if (mode == Mode.OFF) return "Auto aim off";
+        if (mode == Mode.MANUAL) return manualDirection == 0 ? "Manual: stopped" : "Manual bumper control";
+        if (Double.isNaN(targetDegrees)) return "Selected hive outside turret travel";
+        return isAligned() ? "Aligned; PID holding" : "Aiming";
+    }
     public String getVisionStatus() {
-        return mode == Mode.OFF ? "Auto aim off" : mode == Mode.MANUAL ? "Manual recenter" : visionStatus;
+        if (mode == Mode.OFF) return "Auto aim off";
+        if (mode == Mode.MANUAL) return "Manual recenter";
+        if (!visionEnabled) return "Vision disabled";
+        return visionTagId >= 0 ? "Limelight correction: tag " + visionTagId : "Odometry aim";
     }
     public int getVisionTagId() { return visionTagId; }
-    public double getVisionErrorDegrees() { return visionErrorDegrees; }
-    public double getVisionFrameAgeMs() { return visionFrameAgeMs; }
-    public int getVisionPipeline() { return visionPipeline; }
-    public int getRecenterCount() { return recenterCount; }
 }

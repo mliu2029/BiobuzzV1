@@ -7,57 +7,34 @@ import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 import org.firstinspires.ftc.teamcode.util.HiveTipDetector;
 import org.firstinspires.ftc.teamcode.util.TurretConfig;
 
+// Keep the robot still with the tag in view. Cross/A (re)arms; 200 ms without the tag reports a tip.
 @Configurable
 @TeleOp(name = "tip detection test", group = "Tuning")
 public class LimelightHiveTipTest extends OpMode {
-    public static volatile int tagId = 35;
+    public static int tagId = 35;
 
     private Limelight3A camera;
     private HiveTipDetector detector;
-    private int watchedTag;
-    private int pipeline;
-    private long lastTelemetryNanos;
-    private String cameraStatus = "Waiting for camera";
 
     @Override
     public void init() {
-        telemetry.setMsTransmissionInterval(100);
-        telemetry.addLine("Keep chassis and turret still, with the watched tag visible.");
-        telemetry.addLine("Set tagId in Panels. After START, press D1 Cross/A to begin.");
-        telemetry.addLine("After seeing the tag, 200 ms of fresh frames without it suggests a tip.");
-        telemetry.addLine("Camera gaps or pipeline changes report UNKNOWN; Cross/A re-arms.");
-        telemetry.update();
-    }
-
-    @Override
-    public void start() {
-        lastTelemetryNanos = 0;
-        watchedTag = tagId;
-        pipeline = TurretConfig.pipeline;
-        camera = hardwareMap.tryGet(Limelight3A.class, "limelight");
-        if (camera == null) {
-            cameraStatus = "No hardware named limelight";
-            return;
-        }
+        camera = hardwareMap.get(Limelight3A.class, "limelight");
         camera.setPollRateHz(50);
+        camera.pipelineSwitch(TurretConfig.pipeline);
         camera.start();
-        cameraStatus = camera.pipelineSwitch(pipeline) ? "Camera running" : "Pipeline switch failed";
     }
 
     @Override
     public void loop() {
-        if (gamepad1.crossWasPressed()) detector = new HiveTipDetector(watchedTag, pipeline);
-        long now = System.nanoTime();
-        if (detector != null) detector.update(camera == null ? null : camera.getLatestResult(), now);
-        if (lastTelemetryNanos != 0 && now - lastTelemetryNanos < 100_000_000L) return;
-        lastTelemetryNanos = now;
-        telemetry.addData("State", detector == null ? "IDLE" : detector.state());
-        telemetry.addData("Camera / tag", cameraStatus + " / " + watchedTag);
+        if (gamepad1.crossWasPressed()) detector = new HiveTipDetector(tagId);
+        if (detector != null) detector.update(camera.getLatestResult(), System.nanoTime());
+        telemetry.addData("State", detector == null ? "Press Cross/A to arm" : detector.state());
+        telemetry.addData("Tag", tagId);
         telemetry.update();
     }
 
     @Override
     public void stop() {
-        if (camera != null) camera.stop();
+        camera.stop();
     }
 }

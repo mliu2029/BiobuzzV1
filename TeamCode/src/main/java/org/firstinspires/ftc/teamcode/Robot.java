@@ -57,9 +57,8 @@ public class Robot implements NextRobot {
     public void prepareForInit(HardwareMap hardwareMap) {
         Scheduler.reset();
         turret.stopImmediately();
-        shooter.prepareForInit();
+        shooter.stopImmediately();
         intake.stopImmediately();
-        transfer.prepareForInit();
         for (DcMotor motor : hardwareMap.getAll(DcMotor.class)) {
             motor.setPower(0);
         }

@@ -2,61 +2,43 @@ package org.firstinspires.ftc.teamcode.util;
 
 import com.pedropathing.math.Pose;
 
+// Carries the robot pose and turret encoder zero from Auto into TeleOp.
 public final class OpModeStorage {
     private OpModeStorage() { }
 
     public static final class AutonomousEndState {
-        private final Alliance alliance;
-        public final Pose pose;
-        public final boolean odometryFault;
+        public final Alliance alliance;
+        public final int turretZeroTicks;
+        public volatile Pose pose;
 
-        private AutonomousEndState(Alliance alliance, Pose pose, boolean odometryFault) {
+        private AutonomousEndState(Alliance alliance, Pose pose, int turretZeroTicks) {
             this.alliance = alliance;
             this.pose = pose;
-            this.odometryFault = odometryFault;
+            this.turretZeroTicks = turretZeroTicks;
         }
     }
 
     private static AutonomousEndState autonomousEndState;
-    private static Alliance autonomousTurretAlliance;
-    private static int autonomousTurretZeroTicks;
 
-    public static synchronized void saveAutonomousEndState(Alliance alliance, Pose pose) {
-        if (pose != null && Double.isFinite(pose.x()) && Double.isFinite(pose.y())
-                && Double.isFinite(pose.heading())) {
-            autonomousEndState = new AutonomousEndState(alliance, pose, false);
-        }
+    public static void startAutonomous(Alliance alliance, Pose startPose, int turretZeroTicks) {
+        autonomousEndState = new AutonomousEndState(alliance, startPose, turretZeroTicks);
     }
 
-    public static synchronized void clearAutonomousEndState() {
-        autonomousEndState = null;
-        autonomousTurretAlliance = null;
-    }
-
-    public static synchronized void markAutonomousOdometryFault() {
+    public static void saveAutonomousPose(Pose pose) {
         AutonomousEndState state = autonomousEndState;
-        if (state != null) {
-            autonomousEndState = new AutonomousEndState(state.alliance, state.pose, true);
-        }
+        if (state != null) state.pose = pose;
     }
 
-    public static synchronized AutonomousEndState getAutonomousEndState(Alliance alliance) {
+    // Returns the saved state when it belongs to this alliance, or null.
+    public static AutonomousEndState getAutonomousEndState(Alliance alliance) {
         AutonomousEndState state = autonomousEndState;
         return state != null && state.alliance == alliance ? state : null;
     }
 
-    public static synchronized void consumeAutonomousEndState(AutonomousEndState state) {
-        if (autonomousEndState == state) autonomousEndState = null;
-    }
-
-    public static synchronized void saveAutonomousTurretZero(Alliance alliance, int zeroTicks) {
-        autonomousTurretAlliance = alliance;
-        autonomousTurretZeroTicks = zeroTicks;
-    }
-
-    public static synchronized Integer consumeAutonomousTurretZero(Alliance alliance) {
-        if (alliance == null || autonomousTurretAlliance != alliance) return null;
-        autonomousTurretAlliance = null;
-        return autonomousTurretZeroTicks;
+    // Like getAutonomousEndState, but also clears it so a later TeleOp run starts fresh.
+    public static AutonomousEndState consumeAutonomousEndState(Alliance alliance) {
+        AutonomousEndState state = getAutonomousEndState(alliance);
+        autonomousEndState = null;
+        return state;
     }
 }
