@@ -18,6 +18,7 @@ import org.firstinspires.ftc.teamcode.opmodes.auto.modular.TwoTipRoutes;
 import org.firstinspires.ftc.teamcode.util.Alliance;
 import org.firstinspires.ftc.teamcode.util.Calculations;
 import org.firstinspires.ftc.teamcode.util.OpModeStorage;
+import org.firstinspires.ftc.teamcode.util.SolversScopeLog;
 import org.firstinspires.ftc.teamcode.util.OpModeStorage.AutonomousEndState;
 import java.util.Locale;
 
@@ -142,10 +143,20 @@ public abstract class MainTeleOp extends NextOpMode {
         robot.turret.useOdometryAim(robot.pedro.follower()::pose);
         robot.turret.setOdometryVisionEnabled(true);
         loopTimer.reset();
+        SolversScopeLog.start(getClass().getSimpleName());
     }
 
     @Override
     public void periodic() {
+        SolversScopeLog.beforeLoop();
+        try {
+            teleopPeriodic();
+        } finally {
+            SolversScopeLog.afterLoop(robot, alliance);
+        }
+    }
+
+    private void teleopPeriodic() {
         rumbleOnDriver2Press();
         if (robot.shooter.isEnabled()) updateShooterVelocity();
 
@@ -176,6 +187,10 @@ public abstract class MainTeleOp extends NextOpMode {
 
     @Override
     public void end() {
-        robot.stopImmediately();
+        try {
+            robot.stopImmediately();
+        } finally {
+            SolversScopeLog.stop();
+        }
     }
 }

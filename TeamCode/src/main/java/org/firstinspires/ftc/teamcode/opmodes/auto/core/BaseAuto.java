@@ -15,12 +15,14 @@ import org.firstinspires.ftc.teamcode.util.Alliance;
 import org.firstinspires.ftc.teamcode.util.Calculations;
 import org.firstinspires.ftc.teamcode.util.HiveTarget;
 import org.firstinspires.ftc.teamcode.util.OpModeStorage;
+import org.firstinspires.ftc.teamcode.util.SolversScopeLog;
 
 public abstract class BaseAuto extends NextOpMode {
     protected final Robot robot;
     protected Follower follower;
     private String currentPath = "Ready";
     private long lastTelemetryNanos;
+    private Alliance logAlliance;
 
     protected BaseAuto(Robot robot) {
         super(robot, BulkReadHook.INSTANCE);
@@ -62,11 +64,22 @@ public abstract class BaseAuto extends NextOpMode {
         OpModeStorage.startAutonomous(alliance, startPose, robot.turret.getEncoderZeroTicks());
         follower = robot.pedro.follower();
         lastTelemetryNanos = 0;
+        logAlliance = alliance;
+        SolversScopeLog.start(getClass().getSimpleName());
     }
 
     @Override
     public void periodic() {
         if (follower == null) return;
+        SolversScopeLog.beforeLoop();
+        try {
+            autoPeriodic();
+        } finally {
+            SolversScopeLog.afterLoop(robot, logAlliance);
+        }
+    }
+
+    private void autoPeriodic() {
         Pose pose = follower.pose();
         OpModeStorage.saveAutonomousPose(pose);
         long now = System.nanoTime();
@@ -90,6 +103,10 @@ public abstract class BaseAuto extends NextOpMode {
 
     @Override
     public void end() {
-        robot.stopImmediately();
+        try {
+            robot.stopImmediately();
+        } finally {
+            SolversScopeLog.stop();
+        }
     }
 }

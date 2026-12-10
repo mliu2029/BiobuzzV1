@@ -16,7 +16,6 @@ public class Drivetrain {
 
     private final PedroMechanism pedro;
     private boolean fieldCentric = false;
-    // Field heading (rad) pointing away from the driver station: 0 for red (X = 0 wall), PI for blue.
     private double fieldForwardHeading = 0;
 
     public Drivetrain(PedroMechanism pedro) {

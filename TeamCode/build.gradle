@@ -44,6 +44,9 @@ dependencies {
     implementation 'com.skeletonarmyftc.marrow:core:1.2.5'
     implementation 'com.pedropathing:tuning:1.0.3'
     implementation 'com.bylazar:fullpanels:1.0.20'
+    // PsiKit: AdvantageKit-style RLOG logging, viewable live or after the match in SolversScope.
+    implementation 'org.psilynx.psikit:core:0.2.0'
+    implementation 'org.psilynx.psikit:ftc:0.2.0'
     testImplementation 'junit:junit:4.13.2'
 
 }
