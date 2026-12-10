@@ -72,6 +72,7 @@ public abstract class BaseAuto extends NextOpMode {
         long now = System.nanoTime();
         if (lastTelemetryNanos != 0 && now - lastTelemetryNanos < 200_000_000L) return;
         lastTelemetryNanos = now;
+        addAutoTelemetry();
         Telemetry.log("Drive/Path", currentPath);
         Telemetry.log("Drive/Pose", pose);
         telemetry.addData("Auto position (X / Y in)", "%.1f / %.1f", pose.x(), pose.y());
@@ -82,6 +83,10 @@ public abstract class BaseAuto extends NextOpMode {
                 robot.turret.getDegrees(), robot.turret.getTargetDegrees(), robot.turret.getPidErrorDegrees());
         telemetry.update();
     }
+
+    // Lines for subclasses to add. Called only when telemetry is about to update, so lines don't
+    // stack up between the 200 ms updates.
+    protected void addAutoTelemetry() { }
 
     @Override
     public void end() {

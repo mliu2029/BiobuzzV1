@@ -3,7 +3,6 @@ package org.firstinspires.ftc.teamcode.util;
 public final class Calculations {
     private Calculations() { }
 
-    // Turret angle (degrees, robot-relative) needed to face the target.
     public static double bearing(double x, double y, double headingRadians, HiveTarget target) {
         return normalize(Math.toDegrees(Math.atan2(target.y - y, target.x - x) - headingRadians));
     }
@@ -13,8 +12,7 @@ public final class Calculations {
         return ((degrees + 180) % 360 + 360) % 360 - 180;
     }
 
-    // Pick the equivalent of `angle` (+/- 360) inside [min, max] that is closest to `current`.
-    // Returns NaN when no equivalent angle fits.
+
     public static double reachableAngle(double angle, double current, double min, double max) {
         double low = Math.ceil((min - angle) / 360);
         double high = Math.floor((max - angle) / 360);

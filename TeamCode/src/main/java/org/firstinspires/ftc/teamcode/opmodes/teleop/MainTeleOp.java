@@ -62,6 +62,7 @@ public abstract class MainTeleOp extends NextOpMode {
         driver.rightBumper().onTrue(parallel(robot.intake.runIntake, robot.transfer.feed));
         driver.rightBumper().onFalse(robot.transfer.stopFeeding);
 
+        driver2.triangle().onTrue(Commands.instant(robot.drivetrain::toggleFieldCentric));
         driver2.circle().onTrue(robot.ramp.stepUp);
         driver2.cross().onTrue(robot.ramp.stepDown);
         driver2.square().onTrue(robot.turret.toggleRecenter);
@@ -105,7 +106,6 @@ public abstract class MainTeleOp extends NextOpMode {
         return robot.turret.getTarget().distanceTo(robot.pedro.follower().pose());
     }
 
-    // Robot backed into a field corner, nose pointing away from the Y wall.
     private void resetPoseAtCorner(boolean farX, boolean farY) {
         boolean blue = alliance == Alliance.BLUE;
         boolean highX = farX ^ blue;
@@ -136,6 +136,7 @@ public abstract class MainTeleOp extends NextOpMode {
         }
         shooterTrimRPM = 0;
         gamepad2.resetEdgeDetection();
+        robot.drivetrain.setAlliance(alliance);
         configureControls();
         robot.drivetrain.drive(driver).schedule();
         robot.turret.useOdometryAim(robot.pedro.follower()::pose);
@@ -149,6 +150,7 @@ public abstract class MainTeleOp extends NextOpMode {
         if (robot.shooter.isEnabled()) updateShooterVelocity();
 
         Pose pose = robot.pedro.follower().pose();
+        addDriverData("Drive", robot.drivetrain.isFieldCentric() ? "FIELD-CENTRIC" : "Robot-centric");
         addDriverData("Ramp", robot.ramp.getStatus());
         addDriverData("Pose (X / Y / heading)", String.format(Locale.US, "%.1f / %.1f / %.1f deg",
                 pose.x(), pose.y(), Math.toDegrees(pose.heading())));

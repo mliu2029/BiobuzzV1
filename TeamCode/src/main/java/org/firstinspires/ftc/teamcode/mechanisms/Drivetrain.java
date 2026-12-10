@@ -8,12 +8,16 @@ import com.pedropathing.math.Pose;
 import com.pedropathing.paths.Path;
 import dev.nextftc.robot.triggers.CommandGamepad;
 import dev.nextftc.v2.pedro.PedroMechanism;
+import org.firstinspires.ftc.teamcode.util.Alliance;
 
 @Configurable
 public class Drivetrain {
     public static int pathMaxDurationMs = 5000;
 
     private final PedroMechanism pedro;
+    private boolean fieldCentric = false;
+    // Field heading (rad) pointing away from the driver station: 0 for red (X = 0 wall), PI for blue.
+    private double fieldForwardHeading = 0;
 
     public Drivetrain(PedroMechanism pedro) {
         this.pedro = pedro;
@@ -25,8 +29,33 @@ public class Drivetrain {
     }
 
     public Command drive(CommandGamepad driver) {
-        return pedro.infinite(() -> pedro.follower().manual(driverPowers(driver)))
+        return pedro.infinite(() -> {
+                    DrivePowers powers = driverPowers(driver);
+                    if (fieldCentric) powers = toRobotFrame(powers, pedro.follower().pose().heading());
+                    pedro.follower().manual(powers);
+                })
                 .setEnd(condition -> stopImmediately());
+    }
+
+    public void setAlliance(Alliance alliance) {
+        fieldForwardHeading = alliance == Alliance.BLUE ? Math.PI : 0;
+    }
+
+    public void toggleFieldCentric() {
+        fieldCentric = !fieldCentric;
+    }
+
+    public boolean isFieldCentric() {
+        return fieldCentric;
+    }
+
+    private DrivePowers toRobotFrame(DrivePowers powers, double heading) {
+        double angle = heading - fieldForwardHeading;
+        double cos = Math.cos(angle);
+        double sin = Math.sin(angle);
+        double forward = powers.forward() * cos + powers.strafe() * sin;
+        double strafe = -powers.forward() * sin + powers.strafe() * cos;
+        return new DrivePowers(forward, strafe, powers.turn());
     }
 
     public static DrivePowers driverPowers(CommandGamepad driver) {

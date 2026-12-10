@@ -161,10 +161,9 @@ public class RedThreeTipAutoTest extends BaseAuto {
     }
 
     @Override
-    public void periodic() {
+    protected void addAutoTelemetry() {
         telemetry.addData("Status: ", status);
         telemetry.addData("Shot attempts / feeds completed", "%d / %d (of 5)", shotAttempt, completedFeeds);
         telemetry.addData("Last shot", lastShot);
-        super.periodic();
     }
 }

@@ -392,8 +392,12 @@ public abstract class BaseModularAuto extends BaseAuto {
     @Override
     public void periodic() {
         if (isCloseSolo() && hive == Hive.FAR && !closeSoloSawFarTag) closeSoloSeesTarget();
+        super.periodic();
+    }
+
+    @Override
+    protected void addAutoTelemetry() {
         telemetry.addData("Modular auto", status);
         telemetry.addData("Hive attempts", plan.summary());
-        super.periodic();
     }
 }

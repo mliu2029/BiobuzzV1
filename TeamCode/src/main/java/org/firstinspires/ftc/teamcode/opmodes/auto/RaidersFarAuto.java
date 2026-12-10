@@ -92,8 +92,12 @@ public class RaidersFarAuto extends BaseAuto {
     @Override
     public void periodic() {
         if (tipDetector != null) tipDetector.update(robot.limelight.getLatestResult(), System.nanoTime());
+        super.periodic();
+    }
+
+    @Override
+    protected void addAutoTelemetry() {
         telemetry.addData("Status", status);
         telemetry.addData("Tip detection", tipDetector == null ? "Waiting for tag" : tipDetector.state());
-        super.periodic();
     }
 }
